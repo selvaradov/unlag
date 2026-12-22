@@ -39,19 +39,23 @@ export function isPoint(e: PlanEvent): boolean {
   return e.end === e.start;
 }
 
-export function overlapsDaylight(plan: Plan, e: PlanEvent): boolean {
+// Daylight here is a fixed span of clock hours, so wording must also hold on dark winter mornings and evenings.
+export function mostlyDaylight(plan: Plan, e: PlanEvent): boolean {
   const zone = zoneAt(plan, e.start);
   const step = 15 * 60_000;
-  for (let t = e.start; t <= e.end; t += step) {
+  let lit = 0;
+  let total = 0;
+  for (let t = e.start; t < e.end; t += step) {
     const h = localHour(t, zone);
-    if (h >= DAYLIGHT_HOURS.start && h < DAYLIGHT_HOURS.end) return true;
+    if (h >= DAYLIGHT_HOURS.start && h < DAYLIGHT_HOURS.end) lit++;
+    total++;
   }
-  return false;
+  return lit * 2 > total;
 }
 
 export function contextFor(plan: Plan, e: PlanEvent): EventContext {
   const endsAtBed = plan.events.some((s) => s.kind === 'sleep' && s.start === e.end);
-  return { direction: plan.direction, daylight: overlapsDaylight(plan, e), endClock: clock(plan, e.end), endsAtBed };
+  return { direction: plan.direction, daylight: mostlyDaylight(plan, e), endClock: clock(plan, e.end), endsAtBed };
 }
 
 export function instruction(plan: Plan, e: PlanEvent): string {

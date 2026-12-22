@@ -75,9 +75,12 @@ dashed after the cutoff, with a dot per dose. Labels are laid out in a pass that
 pushes colliding labels down and drops lines when there is no room. A dashed
 red line marks now.
 
-The headline is a note to self composed from the active windows, "Sunglasses
-on until 09:45, then the flight at 10:35", with a countdown to the end of the
-current window. Tapping a segment shows its details.
+The headline is a note to self composed from the active windows, "Avoid
+bright light until 09:45. Next is your flight at 10:35.", with a countdown to the
+end of the current window. Tapping a segment shows its details. Light windows are
+split at take-off and landing so each part is worded for the cabin or the ground.
+Daylight is a fixed 07:00 to 19:00, so sunglasses are only suggested "if you go
+out in daylight".
 
 The trip card holds the route by city, flight times, the size and direction of
 the shift, usual sleep, the predicted adaptation date, calendar and copy link
@@ -122,7 +125,8 @@ subscription and the plan's query string go to Netlify Blobs through
 `netlify/functions/push-subscribe.mts`, which validates both. A scheduled
 function, `netlify/functions/push-tick.mts`, runs every five minutes,
 regenerates each stored plan and pushes what starts since its last delivery:
-windows at their start, the caffeine cutoff, doses. Failed deliveries are
+windows at their start, doses, and a warning half an hour before the caffeine
+cutoff. Failed deliveries are
 retried next run within an hour; gone subscriptions and plans over a week old
 are removed. A device following a different plan is offered a switch, and
 finishing an edit updates the stored plan. VAPID keys live in

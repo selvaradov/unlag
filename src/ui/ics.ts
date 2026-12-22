@@ -1,7 +1,8 @@
 // Calendar export. Times are UTC so the phone shows them in whatever zone it is in.
 import { DateTime } from 'luxon';
 import type { Plan, PlanEvent } from '../algorithm/types.ts';
-import { APP_NAME, eventTitle } from '../copy.ts';
+import { CAFFEINE_NOTICE_MINUTES } from '../config.ts';
+import { APP_NAME, LAST_CAFFEINE, eventTitle } from '../copy.ts';
 import { instruction, isPoint } from './format.ts';
 
 const POINT_MINUTES = 15;
@@ -11,6 +12,7 @@ const ALARM_MINUTES: Partial<Record<PlanEvent['kind'], number>> = {
   light: 10,
   dark: 10,
   melatonin: 10,
+  caffeine: CAFFEINE_NOTICE_MINUTES,
   caffeineDose: 5,
 };
 
@@ -35,21 +37,18 @@ function fold(line: string): string {
 
 export function toICS(plan: Plan): string {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${APP_NAME}//EN`, 'CALSCALE:GREGORIAN'];
-  const events = plan.events.filter((e) => e.kind !== 'caffeine');
-  const cutoffs = plan.events
-    .filter((e) => e.kind === 'caffeine')
-    .map((e): PlanEvent => ({ kind: 'caffeineDose', start: e.end, end: e.end, note: 'last of the day' }));
-  for (const e of [...events, ...cutoffs].sort((a, b) => a.start - b.start)) {
-    const end = isPoint(e) ? e.start + POINT_MINUTES * 60_000 : e.end;
-    const summary = e.kind === 'caffeineDose' && e.note === 'last of the day' ? 'Last caffeine' : eventTitle(e);
-    const description =
-      e.kind === 'caffeineDose' && e.note === 'last of the day'
-        ? 'Caffeine after this cuts into sleep.'
-        : instruction(plan, e);
+  // A caffeine window appears only as its cutoff.
+  const entries = plan.events
+    .map((e) => ({ e, start: e.kind === 'caffeine' ? e.end : e.start }))
+    .sort((a, b) => a.start - b.start);
+  for (const { e, start } of entries) {
+    const end = isPoint(e) || e.kind === 'caffeine' ? start + POINT_MINUTES * 60_000 : e.end;
+    const summary = e.kind === 'caffeine' ? LAST_CAFFEINE.calendar : eventTitle(e);
+    const description = instruction(plan, e);
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:${e.kind}-${e.start}@unlag`);
+    lines.push(`UID:${e.kind}-${start}@unlag`);
     lines.push(`DTSTAMP:${stamp(Date.now())}`);
-    lines.push(`DTSTART:${stamp(e.start)}`);
+    lines.push(`DTSTART:${stamp(start)}`);
     lines.push(`DTEND:${stamp(end)}`);
     lines.push(fold(`SUMMARY:${escape(summary + (e.optional ? ' (optional)' : ''))}`));
     lines.push(fold(`DESCRIPTION:${escape(description)}`));

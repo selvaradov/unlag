@@ -279,6 +279,19 @@ function lightWindows(
   return { seek: seekPieces, avoid: avoidPieces, achieved };
 }
 
+// Splits a light window at take-off and landing, so the parts on board can be worded for the plane.
+function splitAtFlight(e: PlanEvent, flight: Interval): PlanEvent[] {
+  const min = cfg.MIN_LIGHT_SPLIT_MINUTES * MINUTE;
+  const cuts = [flight.start, flight.end].filter((t) => t - e.start >= min && e.end - t >= min);
+  const edges = [e.start, ...cuts, e.end];
+  return edges.slice(1).map((end, i) => {
+    const start = edges[i];
+    const middle = (start + end) / 2;
+    const onBoard = middle >= flight.start && middle < flight.end;
+    return { ...e, start, end, note: onBoard ? 'onBoard' : undefined };
+  });
+}
+
 function maxRate(direction: Direction, postArrival: boolean, achieved: number): number {
   if (postArrival) return cfg.UNMANAGED_RATE[direction] + cfg.LIGHT_BONUS[direction] * achieved;
   return cfg.PREFLIGHT_MAX_RATE[direction] * achieved;
@@ -424,6 +437,20 @@ export function generatePlan(input: PlanInput): Plan {
     }
   }
 
-  events.sort((a, b) => a.start - b.start || a.end - b.end);
-  return { input, direction, totalShiftHours: total, depart, arrive, tmins, events, adaptedAt, planStart, planEnd };
+  // Naps are placed around whole light windows, so the split comes last.
+  const shownEvents = events
+    .flatMap((e) => (e.kind === 'light' || e.kind === 'dark' ? splitAtFlight(e, flight) : [e]))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  return {
+    input,
+    direction,
+    totalShiftHours: total,
+    depart,
+    arrive,
+    tmins,
+    events: shownEvents,
+    adaptedAt,
+    planStart,
+    planEnd,
+  };
 }

@@ -1,17 +1,28 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { generatePlan } from '../src/algorithm/generate.ts';
-import type { PlanInput } from '../src/algorithm/types.ts';
+import type { PlanEvent, PlanInput } from '../src/algorithm/types.ts';
 import { DEFAULT_INPUT } from '../src/config.ts';
-import { HOUR } from '../src/algorithm/time.ts';
+import { HOUR, MINUTE } from '../src/algorithm/time.ts';
 import { dayRows, renderDayList } from '../src/ui/dayList.ts';
 import { DEFAULT_PX_PER_HOUR, FEED_PAD_TOP, feedItems, metrics, renderFeed, timeAt, yOf } from '../src/ui/feed.ts';
+import { instruction } from '../src/ui/format.ts';
 import { composeHeadline } from '../src/ui/headline.ts';
 import { toICS } from '../src/ui/ics.ts';
 import { readInput, writeInput } from '../src/ui/state.ts';
 
 const input: PlanInput = JSON.parse(JSON.stringify(DEFAULT_INPUT));
 const plan = generatePlan(input);
+// An overnight eastward flight whose light window runs across landing.
+const winter = generatePlan({
+  ...input,
+  homeZone: 'America/Los_Angeles',
+  destZone: 'Europe/London',
+  homeAirport: 'SFO',
+  destAirport: 'LHR',
+  flight: { depart: '2027-01-05T16:35', arrive: '2027-01-06T11:00' },
+  travelDayWake: undefined,
+});
 const px = DEFAULT_PX_PER_HOUR;
 const axisTime = () => timeAt(plan, FEED_PAD_TOP, 56);
 const opts = (now: number) => ({ pxPerHour: px, width: 400, now, selected: null, onSelect: () => {} });
@@ -57,20 +68,22 @@ describe('feed', () => {
   });
 
   it('lays labels out without overlaps at any zoom', () => {
-    for (const px of [18, 30, 56, 120]) {
-      for (const width of [390, 760]) {
-        const el = renderFeed(plan, { ...opts(plan.depart), pxPerHour: px, width });
-        const texts = [...el.querySelectorAll<SVGTextElement>('g.labels text')].map((t) => ({
-          x: Number(t.getAttribute('x')),
-          y: Number(t.getAttribute('y')),
-          h: parseFloat(t.classList.contains('seg-title') || t.classList.contains('side-title') ? '16' : '13'),
-        }));
-        const lanes = new Map<number, typeof texts>();
-        for (const t of texts) lanes.set(t.x, [...(lanes.get(t.x) ?? []), t]);
-        for (const lane of lanes.values()) {
-          lane.sort((a, b) => a.y - b.y);
-          for (let i = 1; i < lane.length; i++)
-            expect(lane[i].y - lane[i - 1].y).toBeGreaterThanOrEqual(lane[i - 1].h - 4);
+    for (const shown of [plan, winter]) {
+      for (const px of [18, 30, 56, 120]) {
+        for (const width of [390, 760]) {
+          const el = renderFeed(shown, { ...opts(shown.depart), pxPerHour: px, width });
+          const texts = [...el.querySelectorAll<SVGTextElement>('g.labels text')].map((t) => ({
+            x: Number(t.getAttribute('x')),
+            y: Number(t.getAttribute('y')),
+            h: parseFloat(t.classList.contains('seg-title') || t.classList.contains('side-title') ? '16' : '13'),
+          }));
+          const lanes = new Map<number, typeof texts>();
+          for (const t of texts) lanes.set(t.x, [...(lanes.get(t.x) ?? []), t]);
+          for (const lane of lanes.values()) {
+            lane.sort((a, b) => a.y - b.y);
+            for (let i = 1; i < lane.length; i++)
+              expect(lane[i].y - lane[i - 1].y).toBeGreaterThanOrEqual(lane[i - 1].h - 4);
+          }
         }
       }
     }
@@ -242,19 +255,57 @@ describe('feed', () => {
 describe('headline', () => {
   it('writes a note to self with what is next folded in', () => {
     const { text, sub } = composeHeadline(plan, plan.depart - HOUR);
-    expect(text).toBe('Sunglasses on until 09:45, then the flight at 10:35.');
-    expect(sub).toMatch(/^Sunglasses off in 10 min\./);
+    expect(text).toBe('Avoid bright light until 09:45. Next is your flight at 10:35.');
+    expect(sub).toMatch(/^10 min to go\./);
   });
 
   it('says when there is nothing to do and keeps caffeine as an aside', () => {
     const { text, sub } = composeHeadline(plan, plan.planStart + 3 * HOUR);
-    expect(text).toMatch(/^Nothing until 20:00, then bright light\.$/);
+    expect(text).toMatch(/^Nothing to do until bright light at 20:00\.$/);
     expect(sub).toContain('Caffeine is fine until');
   });
 
   it('names the evening light in the destination', () => {
     const { text } = composeHeadline(plan, plan.arrive + 5 * HOUR);
-    expect(text).toMatch(/^Get outside in the light until 22:00, then/);
+    expect(text).toMatch(/^Get bright light until 22:00\. Next is melatonin at 21:30\.$/);
+  });
+});
+
+describe('an overnight eastward flight in winter', () => {
+  const light = winter.events.filter((e) => e.kind === 'light' || e.kind === 'dark');
+  const during = (e: PlanEvent) => composeHeadline(winter, e.start + 5 * MINUTE).text;
+
+  it('keeps sunglasses out of the headline and off the plane', () => {
+    for (let t = winter.planStart; t < winter.planEnd; t += 15 * MINUTE) {
+      const { text, sub } = composeHeadline(winter, t);
+      expect(`${text} ${sub}`).not.toMatch(/sunglasses/i);
+    }
+    const onBoard = light.filter((e) => e.start >= winter.depart && e.end <= winter.arrive);
+    expect(onBoard.map((e) => e.kind)).toEqual(['dark', 'light']);
+    for (const e of onBoard) {
+      expect(e.note).toBe('onBoard');
+      expect(instruction(winter, e)).not.toMatch(/sunglasses|go outside/i);
+    }
+  });
+
+  it('splits the light window at landing and words each part for where you are', () => {
+    const cabin = light.find((e) => e.kind === 'light' && e.end === winter.arrive)!;
+    const landed = light.find((e) => e.kind === 'light' && e.start === winter.arrive)!;
+    expect(during(cabin)).toBe('Open your blind or turn your light on until 11:00 GMT, then get some daylight.');
+    expect(during(landed)).toBe('Get as much daylight as you can until 14:30. Next is melatonin at 22:45.');
+  });
+
+  it('asks for low lights before bed and a dim screen on board', () => {
+    const [evening] = light.filter((e) => e.kind === 'dark');
+    const cabin = light.find((e) => e.kind === 'dark' && e.note === 'onBoard')!;
+    expect(during(evening)).toBe('Keep the lights low until bed at 22:30.');
+    expect(during(cabin)).toBe('Keep your blind down and screen dim until 22:00, then try to sleep.');
+  });
+
+  it('gives the time of something due before landing', () => {
+    expect(composeHeadline(winter, winter.depart + HOUR).text).toBe(
+      'In the air until 11:00 GMT. Next is dimming your screen at 18:15 PST.',
+    );
   });
 });
 
@@ -290,5 +341,6 @@ describe('state and export', () => {
     expect(ics.match(/BEGIN:VEVENT/g)!.length).toBeGreaterThan(20);
     expect(ics).toContain('TRIGGER:-PT10M');
     expect(ics).toContain('SUMMARY:Last caffeine');
+    expect(ics).toContain('TRIGGER:-PT30M');
   });
 });

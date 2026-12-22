@@ -82,6 +82,8 @@ export const INFLIGHT_SLEEP_MARGIN_MINUTES = 30;
 // Caffeine cutoff before bedtime and suggested dose, by habit.
 export const CAFFEINE_CUTOFF_HOURS = { none: 8, regular: 6 };
 export const CAFFEINE_DOSE = { none: '50 to 100 mg', regular: '100 to 200 mg' };
+// Notice given before the caffeine cutoff.
+export const CAFFEINE_NOTICE_MINUTES = 30;
 // Suggest doses only when the waking stretch is at least this long.
 export const CAFFEINE_DOSE_WAKE_HOURS = 18;
 // A dose closer than this to the cutoff is pointless and is not suggested.
@@ -96,6 +98,9 @@ export const MELATONIN_NIGHTS = 3;
 
 // Ignore avoid-light fragments shorter than this.
 export const MIN_DARK_FRAGMENT_MINUTES = 45;
+
+// Light windows are split at take-off and landing unless a part would be shorter than this.
+export const MIN_LIGHT_SPLIT_MINUTES = 15;
 
 // Time choices offered in the form, hours and minutes as separate fields.
 export const TIME_STEP_MINUTES = 30;

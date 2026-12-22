@@ -61,7 +61,7 @@ describe('London to San Francisco on UA 900', () => {
     expect(events(plan, 'sleep')).toContain('Wed 00:00-Wed 06:30');
   });
 
-  it('asks for sunglasses from wake until the light would advance the clock', () => {
+  it('avoids light from wake until the light would advance the clock', () => {
     expect(events(plan, 'dark')).toContain('Wed 06:30-Wed 09:45');
   });
 

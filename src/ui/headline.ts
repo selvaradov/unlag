@@ -1,54 +1,75 @@
 // The sentence at the top, written like a note to self: what now, until when, then what.
 import type { Plan, PlanEvent } from '../algorithm/types.ts';
 import { MINUTE } from '../algorithm/time.ts';
-import { HEADLINE, napIsSleep } from '../copy.ts';
+import { HEADLINE, napIsSleep, type NextWords } from '../copy.ts';
 import type { FeedItem } from './feed.ts';
-import { clock, duration, isPoint, overlapsDaylight, shortDay, zoneAbbr } from './format.ts';
+import { clock, duration, isPoint, mostlyDaylight, shortDay, zoneAbbr, zoneAt } from './format.ts';
 import { ICONS } from './icons.ts';
 
 const ORDER: PlanEvent['kind'][] = ['sleep', 'nap', 'dark', 'light', 'flight', 'melatonin', 'caffeineDose', 'caffeine'];
 
+// A clock time, with its zone named when that differs from the zone at the reference time.
+function clockSeenFrom(plan: Plan, t: number, reference: number): string {
+  const time = clock(plan, t);
+  return zoneAt(plan, t) === zoneAt(plan, reference) ? time : `${time} ${zoneAbbr(plan, t)}`;
+}
+
 function nowPhrase(plan: Plan, e: PlanEvent): string | null {
-  const until = clock(plan, e.end);
+  const until = clockSeenFrom(plan, e.end, e.start);
+  const onBoard = e.note === 'onBoard';
   switch (e.kind) {
     case 'sleep':
-      return e.note === 'onBoard' ? HEADLINE.nowSleepOnBoard(until) : HEADLINE.nowSleep(until);
+      return onBoard ? HEADLINE.nowSleepOnBoard(until) : HEADLINE.nowSleep(until);
     case 'nap':
       if (e.optional) return HEADLINE.nowNap(until);
       if (!napIsSleep(e)) return HEADLINE.nowNapRequired(until);
-      return e.note === 'onBoard' ? HEADLINE.nowSleepOnBoard(until) : HEADLINE.nowSleep(until);
+      return onBoard ? HEADLINE.nowSleepOnBoard(until) : HEADLINE.nowSleep(until);
     case 'dark':
-      return overlapsDaylight(plan, e) ? HEADLINE.nowSunglasses(until) : HEADLINE.nowDim(until);
+      if (onBoard) return HEADLINE.nowDimOnBoard(until);
+      return mostlyDaylight(plan, e) ? HEADLINE.nowAvoid(until) : HEADLINE.nowDim(until);
     case 'light':
-      return overlapsDaylight(plan, e) ? HEADLINE.nowOutside(until) : HEADLINE.nowBright(until);
+      if (onBoard) return HEADLINE.nowBrightOnBoard(until);
+      return mostlyDaylight(plan, e) ? HEADLINE.nowDaylight(until) : HEADLINE.nowBright(until);
     case 'flight':
-      return HEADLINE.nowFlying(`${until} ${zoneAbbr(plan, e.end)}`);
+      return HEADLINE.nowFlying(`${clock(plan, e.end)} ${zoneAbbr(plan, e.end)}`);
     default:
       return null;
   }
 }
 
-function nextPhrase(plan: Plan, e: PlanEvent, withTime: boolean): string {
-  const at = withTime ? HEADLINE.at(clock(plan, e.start)) : '';
+function nextWords(plan: Plan, e: PlanEvent): NextWords {
+  const { next } = HEADLINE;
+  const onBoard = e.note === 'onBoard';
   switch (e.kind) {
     case 'sleep':
-      return e.note === 'onBoard' ? HEADLINE.nextSleepOnBoard(at) : HEADLINE.nextBed(at);
+      return onBoard ? next.sleepOnBoard : next.bed;
     case 'nap':
-      if (!napIsSleep(e)) return HEADLINE.nextNap(at);
-      return e.note === 'onBoard' ? HEADLINE.nextSleepOnBoard(at) : HEADLINE.nextSleep(at);
+      if (!napIsSleep(e)) return next.nap;
+      return onBoard ? next.sleepOnBoard : next.sleep;
     case 'dark':
-      return overlapsDaylight(plan, e) ? HEADLINE.nextSunglasses(at) : HEADLINE.nextDim(at);
+      if (onBoard) return next.dimOnBoard;
+      return mostlyDaylight(plan, e) ? next.avoid : next.dim;
     case 'light':
-      return HEADLINE.nextBright(at);
+      if (onBoard) return next.brightOnBoard;
+      return mostlyDaylight(plan, e) ? next.daylight : next.bright;
     case 'flight':
-      return HEADLINE.nextFlight(at);
+      return next.flight;
     case 'melatonin':
-      return HEADLINE.nextMelatonin(at);
+      return next.melatonin;
     case 'caffeineDose':
-      return HEADLINE.nextCaffeine(at);
     case 'caffeine':
-      return '';
+      return next.caffeine;
   }
+}
+
+// The current window and what follows. What follows gets its own time unless it starts as the window ends.
+function nowAndNext(plan: Plan, e: PlanEvent, phrase: string, next: PlanEvent | undefined): string {
+  if (!next) return `${phrase}.`;
+  const words = nextWords(plan, next);
+  if (Math.abs(next.start - e.end) > 5 * MINUTE)
+    return HEADLINE.nextAt(phrase, words.name, clockSeenFrom(plan, next.start, e.end));
+  const dimToBed = e.kind === 'dark' && e.note !== 'onBoard' && next.kind === 'sleep' && !mostlyDaylight(plan, e);
+  return dimToBed ? `${HEADLINE.nowDimToBed(clock(plan, next.start))}.` : HEADLINE.then(phrase, words.action);
 }
 
 function sentence(s: string): string {
@@ -71,18 +92,11 @@ export function composeHeadline(plan: Plan, now: number): { text: string; sub: s
   let text: string;
   const parts: string[] = [];
   if (main) {
-    // Skip a "then" that only restates the end of the current window.
-    const then =
-      next && next.start - main.e.end > 5 * MINUTE
-        ? nextPhrase(plan, next, true)
-        : next
-          ? nextPhrase(plan, next, false)
-          : '';
-    text = then ? `${main.p}, ${then}.` : `${main.p}.`;
+    text = nowAndNext(plan, main.e, main.p!, next);
     const endsIn = HEADLINE.endsIn[main.e.kind];
     if (endsIn) parts.push(endsIn(duration(main.e.end - now)));
   } else if (next) {
-    text = `${HEADLINE.nothingUntil(clock(plan, next.start))}, ${nextPhrase(plan, next, false)}.`;
+    text = HEADLINE.nothingUntil(nextWords(plan, next).name, clockSeenFrom(plan, next.start, now));
     parts.push(HEADLINE.startsIn(duration(next.start - now)));
   } else {
     text = HEADLINE.over;

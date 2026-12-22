@@ -19,13 +19,13 @@ describe('due messages', () => {
     expect(m.body).toMatch(/^Until 09:45 BST\./);
   });
 
-  it('announces the caffeine cutoff rather than the start of the window', () => {
+  it('warns half an hour before the caffeine cutoff rather than at the start of the window', () => {
     const caffeine = plan.events.find((e) => e.kind === 'caffeine' && e.start > plan.depart)!;
     expect(dueMessages(plan, caffeine.start - MINUTE, caffeine.start).some((m) => m.title.includes('caffeine'))).toBe(
       false,
     );
-    const atEnd = dueMessages(plan, caffeine.end - MINUTE, caffeine.end);
-    expect(atEnd.map((m) => m.title)).toContain('Last caffeine for today');
+    const warning = dueMessages(plan, caffeine.end - 31 * MINUTE, caffeine.end - 30 * MINUTE);
+    expect(warning.map((m) => m.title)).toContain('Last caffeine for today');
   });
 
   it('never announces the flight and returns nothing for an empty window', () => {

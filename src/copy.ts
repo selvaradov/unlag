@@ -19,7 +19,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
 
 export interface EventContext {
   direction: Direction;
-  // True when any part of the event falls in local daylight hours.
+  // True when most of the event falls in local daylight hours.
   daylight: boolean;
   // Formatted local end time, for windows that need one in their text.
   endClock: string;
@@ -53,32 +53,34 @@ export function eventInstruction(e: PlanEvent, ctx: EventContext): string {
   switch (e.kind) {
     case 'sleep':
       return e.note === 'onBoard'
-        ? 'This is your body night. Eye mask, earplugs, no screens.'
-        : 'Dark room. Phone face down.';
+        ? "It's night-time for your body, so try to sleep. An eye mask and earplugs will help."
+        : 'Keep the room dark and put your phone away.';
     case 'nap':
       return e.optional
-        ? 'Optional. Eye mask on, alarm set. Keeps the long day bearable without eating into tonight.'
-        : `Not optional. Eye mask on, alarm set for ${ctx.endClock}. This splits a very long day into two your body can manage.`;
+        ? "A nap will make the long day easier. Use an eye mask, and set an alarm so it doesn't affect tonight's sleep."
+        : `Try not to skip this, as it breaks up a very long day. Use an eye mask and set an alarm for ${ctx.endClock}.`;
     case 'light': {
+      if (e.note === 'onBoard')
+        return "Open your blind if it's light outside. Otherwise turn on your reading light and turn up your screen.";
       const how = ctx.daylight
-        ? 'Get outside without sunglasses if you can. Otherwise the brightest room available, lights on, screens bright.'
-        : 'Brightest room you can find, overhead lights on, screens bright. Intermittent is fine.';
+        ? "Go outside if you can, without sunglasses. If you can't, or it's still dark, sit somewhere bright with the lights on."
+        : "Sit somewhere bright with the main lights on, or go outside if it's still light. Short breaks are fine.";
       return ctx.direction === 'delay' && ctx.endsAtBed
-        ? `${how} Keep the lights up until bed (you're pushing bedtime later than usual, so sleep will still come).`
+        ? `${how} Keep the lights on until bed. You're staying up late, so you should still fall asleep easily.`
         : how;
     }
     case 'dark':
-      return ctx.direction === 'delay'
-        ? 'Sunglasses outdoors, dim indoors, screens low. Light now would push your clock earlier, the wrong way.'
-        : 'Sunglasses outdoors, dim indoors, screens low. Light now would push your clock later, the wrong way.';
+      return e.note === 'onBoard'
+        ? 'Keep your blind down and your screen dim. Bright light now would make it harder to adjust.'
+        : 'Keep lights and screens dim, and wear sunglasses if you go out in daylight. Bright light now would make it harder to adjust.';
     case 'caffeine':
-      return `Last caffeine at ${ctx.endClock}. After that it will cut into tonight's sleep.`;
+      return `Have your last caffeine by ${ctx.endClock} so it doesn't keep you up tonight.`;
     case 'caffeineDose':
-      return "A pill or a coffee. Small dose, you're not a regular user.";
+      return "Have a coffee or a caffeine pill if you need it. Keep it small if you don't usually have caffeine.";
     case 'melatonin':
       return ctx.direction === 'delay'
-        ? "Optional, as a sleep aid. The plan doesn't count on it moving your clock at this hour."
-        : 'Timed to move your clock earlier. Expect a little drowsiness.';
+        ? "This may help you fall asleep. The plan doesn't rely on it to move your body clock."
+        : 'Take this now to help your body clock move earlier. It may make you a bit sleepy.';
     case 'flight':
       return 'In the air.';
   }
@@ -146,34 +148,51 @@ export const REFERENCES = {
 };
 export const FOOTER = `Rules from <a href="${REFERENCES.burgess}">Burgess, Using bright light and melatonin to reduce jet lag</a>, and the <a href="${REFERENCES.lightPrc}">light</a> and <a href="${REFERENCES.melatoninPrc}">melatonin</a> phase response curves. Not medical advice.`;
 
+export const LAST_CAFFEINE = { push: 'Last caffeine for today', calendar: 'Last caffeine' };
+
+// What comes next. The name follows "next is" or "until", the action follows "then".
+export interface NextWords {
+  name: string;
+  action: string;
+}
+
 export const HEADLINE = {
   nowSleep: (until: string) => `sleep until ${until}`,
   nowSleepOnBoard: (until: string) => `sleep on the plane until ${until}`,
   nowNap: (until: string) => `nap if you can, until ${until}`,
   nowNapRequired: (until: string) => `nap until ${until}`,
-  nowSunglasses: (until: string) => `sunglasses on until ${until}`,
+  nowAvoid: (until: string) => `avoid bright light until ${until}`,
   nowDim: (until: string) => `keep the lights low until ${until}`,
-  nowOutside: (until: string) => `get outside in the light until ${until}`,
-  nowBright: (until: string) => `bright light until ${until}`,
+  nowDimToBed: (bed: string) => `keep the lights low until bed at ${bed}`,
+  nowDimOnBoard: (until: string) => `keep your blind down and screen dim until ${until}`,
+  nowDaylight: (until: string) => `get as much daylight as you can until ${until}`,
+  nowBright: (until: string) => `get bright light until ${until}`,
+  nowBrightOnBoard: (until: string) => `open your blind or turn your light on until ${until}`,
   nowFlying: (until: string) => `in the air until ${until}`,
-  at: (t: string) => ` at ${t}`,
-  nextBed: (at: string) => `then bed${at}`,
-  nextSleepOnBoard: (at: string) => `then sleep on the plane${at}`,
-  nextNap: (at: string) => `then a nap${at}`,
-  nextSleep: (at: string) => `then sleep${at}`,
-  nextSunglasses: (at: string) => `then sunglasses on${at}`,
-  nextDim: (at: string) => `then lights low${at}`,
-  nextBright: (at: string) => `then bright light${at}`,
-  nextFlight: (at: string) => `then the flight${at}`,
-  nextMelatonin: (at: string) => `then melatonin${at}`,
-  nextCaffeine: (at: string) => `then caffeine${at}`,
-  nothingUntil: (t: string) => `nothing until ${t}`,
+  next: {
+    bed: { name: 'bed', action: 'bed' },
+    sleep: { name: 'sleep', action: 'sleep' },
+    sleepOnBoard: { name: 'sleep on the plane', action: 'try to sleep' },
+    nap: { name: 'a nap', action: 'a nap' },
+    avoid: { name: 'avoiding bright light', action: 'avoid bright light' },
+    dim: { name: 'dimming the lights', action: 'dim the lights' },
+    dimOnBoard: { name: 'dimming your screen', action: 'keep your blind down and screen dim' },
+    daylight: { name: 'daylight', action: 'get some daylight' },
+    bright: { name: 'bright light', action: 'get bright light' },
+    brightOnBoard: { name: 'bright light', action: 'open your blind or turn your light on' },
+    flight: { name: 'your flight', action: 'your flight' },
+    melatonin: { name: 'melatonin', action: 'take melatonin' },
+    caffeine: { name: 'caffeine', action: 'have some caffeine' },
+  } satisfies Record<string, NextWords>,
+  then: (now: string, action: string) => `${now}, then ${action}.`,
+  nextAt: (now: string, name: string, at: string) => `${now}. Next is ${name} at ${at}.`,
+  nothingUntil: (name: string, at: string) => `nothing to do until ${name} at ${at}.`,
   // Countdown to the end of the current window, by what happens when it ends.
   endsIn: {
-    sleep: (d: string) => `Wake in ${d}.`,
-    nap: (d: string) => `Up in ${d}.`,
-    dark: (d: string) => `Sunglasses off in ${d}.`,
-    light: (d: string) => `Light done in ${d}.`,
+    sleep: (d: string) => `Wake up in ${d}.`,
+    nap: (d: string) => `Wake up in ${d}.`,
+    dark: (d: string) => `${d} to go.`,
+    light: (d: string) => `${d} to go.`,
     flight: (d: string) => `Landing in ${d}.`,
   } as Record<string, (d: string) => string>,
   startsIn: (d: string) => `Starts in ${d}.`,
@@ -188,7 +207,7 @@ export const FEED = {
   until: (t: string) => `until ${t}`,
   optional: '· optional',
   noCaffeineTitle: 'no more caffeine',
-  noCaffeineDetail: "Anything now would cut into tonight's sleep.",
+  noCaffeineDetail: 'Caffeine now could keep you up tonight.',
   caffeineFine: 'caffeine is fine',
   landed: (t: string) => `landed ${t}`,
   clocksChange: (hours: number, direction: Direction) =>
@@ -400,6 +419,7 @@ advance: seek  = the 4 waking hours after prev Tmin
          avoid = [next Tmin - 8h, next Tmin]
 seek pieces outside sleep are kept; avoid pieces shorter than 45 min are dropped
 shown window edges are rounded to 15 min
+windows that cross take-off or landing are shown in parts
 achieved = Σ over seek pieces of (length / 4h) × quality
 quality  = 1.0 in daylight hours (07:00 to 19:00 local) or with a light box
            0.6 under room light
