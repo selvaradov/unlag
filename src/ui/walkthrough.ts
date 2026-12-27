@@ -1,13 +1,16 @@
 // The first run: three steps that build a plan when the page opens without one.
 import type { PlanInput } from '../algorithm/types.ts';
 import { DEFAULT_INPUT } from '../config.ts';
-import { APP_NAME, CODE, CREDIT, TAGLINE, WALK } from '../copy.ts';
+import { APP_NAME, CODE, CREDIT, LINK, TAGLINE, WALK } from '../copy.ts';
 import { findAirport, loadAirports } from '../data/airports.ts';
 import { PlanCodeError, lookupCode } from './planCode.ts';
 import { createTripFields } from './tripFields.ts';
 import { ICONS } from './icons.ts';
+import type { LinkProblem } from './state.ts';
 
 export interface WalkthroughOptions {
+  // What is wrong with the link the page was opened with, if it was meant as a plan.
+  linkProblem?: LinkProblem;
   // A starting point for the fields; the flight and airports are blanked.
   base: PlanInput;
   onFinish: (input: PlanInput) => void;
@@ -35,6 +38,13 @@ export function renderWalkthrough(opts: WalkthroughOptions): HTMLElement {
   header.className = 'walk-header';
   header.innerHTML = `<span class="brand">${APP_NAME}</span><h1>${WALK.title}</h1><p class="lede">${TAGLINE} ${WALK.intro}</p>`;
   root.appendChild(header);
+  if (opts.linkProblem) {
+    const notice = document.createElement('p');
+    notice.className = 'form-error link-problem';
+    notice.setAttribute('role', 'alert');
+    notice.innerHTML = `${ICONS.alert}<span><strong>${LINK.title}.</strong> ${LINK.problems[opts.linkProblem]} ${LINK.next}</span>`;
+    root.appendChild(notice);
+  }
   root.appendChild(codeEntry(opts));
 
   const progress = document.createElement('ol');

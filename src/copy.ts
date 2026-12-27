@@ -342,6 +342,23 @@ export const WALK = {
   devFill: 'Fill in the example flight',
 };
 
+// Shown when a link was meant as a plan but cannot be opened, by what is wrong with it.
+export const LINK = {
+  title: "This link can't be opened as a plan",
+  next: 'Check the link, or make the plan again below.',
+  problems: {
+    missing: 'A time zone or a flight time is missing.',
+    zone: "One of the time zones isn't recognised.",
+    airport: "One of the airport codes isn't three letters or digits.",
+    time: 'The usual sleep or travel day wake time is not a clock time, or bedtime and wake time are the same.',
+    option: "One of the options isn't recognised.",
+    flight: "One of the flight times isn't a date and time.",
+    order: 'A flight lands before it takes off.',
+    connection: "A connection is incomplete, or its flights don't follow one another.",
+    length: 'The journey is longer than two days.',
+  },
+};
+
 export const NOTIFY = {
   off: 'Notify me',
   on: 'Notifications on',

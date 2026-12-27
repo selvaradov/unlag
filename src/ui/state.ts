@@ -29,6 +29,7 @@ export function defaultInput(): PlanInput {
   return JSON.parse(JSON.stringify(DEFAULT_INPUT));
 }
 
+const CAFFEINE_HABITS: string[] = ['none', 'regular', 'off'] satisfies CaffeineHabit[];
 const AIRPORT_CODE = /^[A-Z0-9]{3}$/;
 
 // A connection is its airport code, zone, arrival and departure, separated by commas.
@@ -41,10 +42,8 @@ function writeConnection(c: Connection): string {
   return [c.airport ?? '', c.zone, c.arrive, c.depart].join(',');
 }
 
-// Reads a plan from the query string. Every value is checked and falls back to the example when
-// it is missing or out of bounds, so nothing downstream sees an input it cannot plan.
-export function readInput(search: string): PlanInput {
-  const q = new URLSearchParams(search);
+// The inputs in a query string, with the example's value for any that is missing or malformed.
+function parseInput(q: URLSearchParams): PlanInput {
   const d = defaultInput();
   const zone = (k: string, fallback: string) => (isZone(q.get(k)) ? (q.get(k) as string) : fallback);
   const clock = (k: string, fallback: string) => (isClock(q.get(k)) ? (q.get(k) as string) : fallback);
@@ -55,7 +54,7 @@ export function readInput(search: string): PlanInput {
   };
   const caffeine = q.get(KEYS.caffeine);
   const connections = q.getAll(KEYS.connection).map(readConnection);
-  const candidate: PlanInput = {
+  return {
     homeZone: zone(KEYS.homeZone, d.homeZone),
     destZone: zone(KEYS.destZone, d.destZone),
     homeAirport: code(KEYS.homeAirport) ?? (q.has(KEYS.homeZone) ? undefined : d.homeAirport),
@@ -67,12 +66,17 @@ export function readInput(search: string): PlanInput {
     travelDayWake: isClock(q.get(KEYS.travelDayWake)) ? (q.get(KEYS.travelDayWake) as string) : undefined,
     preflightDays: clampDays(q.get(KEYS.preflightDays), LIMITS.preflightDays, d.preflightDays),
     postDays: clampDays(q.get(KEYS.postDays), LIMITS.postDays, d.postDays),
-    caffeine: (['none', 'regular', 'off'] as CaffeineHabit[]).includes(caffeine as CaffeineHabit)
-      ? (caffeine as CaffeineHabit)
-      : d.caffeine,
+    caffeine: CAFFEINE_HABITS.includes(caffeine as CaffeineHabit) ? (caffeine as CaffeineHabit) : d.caffeine,
     melatonin: bool(KEYS.melatonin, d.melatonin),
     lightBox: bool(KEYS.lightBox, d.lightBox),
   };
+}
+
+// Reads a plan from the query string, falling back to the example so that nothing downstream sees an
+// input it cannot plan. Check hasPlanInUrl first to know whether the plan is the one in the link.
+export function readInput(search: string): PlanInput {
+  const d = defaultInput();
+  const candidate = parseInput(new URLSearchParams(search));
   if (candidate.habitualBed === candidate.habitualWake) candidate.habitualWake = d.habitualWake;
   // A flight that cannot be planned is replaced by the example flight, zones and all.
   if (planProblem(candidate) !== null) {
@@ -106,16 +110,54 @@ export function writeInput(input: PlanInput): string {
   return `?${q.toString()}`;
 }
 
-// True when the URL carries a plan of its own that can be drawn, rather than falling back to the example.
-export function hasPlanInUrl(search: string): boolean {
+export type LinkProblem =
+  'missing' | 'zone' | 'airport' | 'time' | 'option' | 'flight' | 'order' | 'connection' | 'length';
+
+// Why a query string cannot be opened as a plan, or null when it can. Every value given must be sound,
+// so a mistake is reported instead of being replaced by a default. Sleep and options may be left out.
+export function linkProblem(search: string): LinkProblem | null {
   const q = new URLSearchParams(search);
-  if (!q.has(KEYS.depart) || !q.has(KEYS.arrive)) return false;
-  const read = readInput(search);
-  return (
-    read.flight.depart === q.get(KEYS.depart) &&
-    read.flight.arrive === q.get(KEYS.arrive) &&
-    (read.connections?.length ?? 0) === q.getAll(KEYS.connection).length
-  );
+  const bad = (keys: string[], valid: (v: string) => boolean) =>
+    keys.some((k) => q.getAll(k).some((v) => v !== '' && !valid(v)));
+  const oneOf = (values: string[]) => (v: string) => values.includes(v);
+  const required = [KEYS.homeZone, KEYS.destZone, KEYS.depart, KEYS.arrive];
+  if (required.some((k) => !q.get(k))) return 'missing';
+  if (bad([KEYS.homeZone, KEYS.destZone], isZone)) return 'zone';
+  if (bad([KEYS.homeAirport, KEYS.destAirport], (v) => AIRPORT_CODE.test(v))) return 'airport';
+  if (bad([KEYS.habitualBed, KEYS.habitualWake, KEYS.travelDayWake], isClock)) return 'time';
+  if (bad([KEYS.caffeine], oneOf(CAFFEINE_HABITS)) || bad([KEYS.melatonin, KEYS.lightBox], oneOf(['0', '1'])))
+    return 'option';
+  if (bad([KEYS.preflightDays, KEYS.postDays], (v) => Number.isFinite(Number(v)))) return 'option';
+  if (bad([KEYS.connection], (v) => v.split(',').length === 4 && /^([A-Z0-9]{3})?,/.test(v))) return 'connection';
+  switch (planProblem(parseInput(q))) {
+    case null:
+      return null;
+    case 'zone':
+      return 'zone';
+    case 'time':
+    case 'sleep':
+      return 'time';
+    case 'order':
+      return 'order';
+    case 'length':
+      return 'length';
+    case 'connection':
+    case 'connections':
+      return 'connection';
+    default:
+      return 'flight';
+  }
+}
+
+// True when the URL carries a plan of its own that can be drawn.
+export function hasPlanInUrl(search: string): boolean {
+  return linkProblem(search) === null;
+}
+
+// True when the query string was meant as a plan, whether or not it can be drawn.
+export function looksLikePlan(search: string): boolean {
+  const q = new URLSearchParams(search);
+  return Object.values(KEYS).some((k) => q.has(k));
 }
 
 // True when the query string carries a plan whose scheduled days have not yet ended.

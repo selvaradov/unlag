@@ -91,7 +91,8 @@ The trip card holds the route by city, flight times, the size and direction of
 the shift, usual sleep, the predicted adaptation date, calendar and copy link
 buttons, Edit trip, Notify me, and a link to the method page. Editing replaces
 the card with the form; Cancel restores the inputs. Without a plan in the URL
-the page opens on a three step walkthrough.
+the page opens on a three step walkthrough, which also says what is wrong with a
+link that can't be opened. Bad values are never replaced by defaults.
 
 Layouts: under 900 px a fixed header with day and Trip sheets, zoom and Now
 floating; 900 to 1199 px a side panel with Plan and Trip tabs; from 1200 px

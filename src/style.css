@@ -1215,6 +1215,10 @@ html:has(dialog.sheet[open]) {
   font-size: 0.85rem;
 }
 
+.link-problem {
+  margin-bottom: 16px;
+}
+
 .form-error .icon {
   width: 16px;
   height: 16px;

@@ -21,7 +21,16 @@ import {
 import { dayLabel, otherZoneAt, zoneAbbr, zoneAt } from './ui/format.ts';
 import { renderHeadline } from './ui/headline.ts';
 import { ICONS } from './ui/icons.ts';
-import { defaultInput, hasPlanInUrl, readInput, rememberPlan, rememberedPlan, writeInput } from './ui/state.ts';
+import {
+  defaultInput,
+  hasPlanInUrl,
+  linkProblem,
+  looksLikePlan,
+  readInput,
+  rememberPlan,
+  rememberedPlan,
+  writeInput,
+} from './ui/state.ts';
 import { renderWalkthrough } from './ui/walkthrough.ts';
 import { loadAirports } from './data/airports.ts';
 import { syncSubscription } from './ui/notify.ts';
@@ -44,7 +53,8 @@ const WIDE = window.matchMedia('(min-width: 1200px)');
 
 const app = document.getElementById('app')!;
 // The installed app relaunches at the bare address, so the plan last shown on this device comes back.
-if (!hasPlanInUrl(location.search)) {
+// A link that was meant as a plan is never replaced, even when it cannot be opened.
+if (!looksLikePlan(location.search)) {
   const remembered = rememberedPlan();
   if (remembered) history.replaceState(null, '', remembered);
 }
@@ -638,6 +648,7 @@ function renderWalkthroughPage(): void {
   app.appendChild(
     renderWalkthrough({
       base: defaultInput(),
+      linkProblem: (looksLikePlan(location.search) && linkProblem(location.search)) || undefined,
       onFinish: (next) => {
         applyInput(next, 'push');
         render();

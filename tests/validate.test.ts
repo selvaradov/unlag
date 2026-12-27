@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { generatePlan } from '../src/algorithm/generate.ts';
 import { clampDays, planProblem } from '../src/algorithm/validate.ts';
-import { formatCode, hasPlanInUrl, normaliseCode, planStillRunning, readInput, writeInput } from '../src/ui/state.ts';
+import {
+  formatCode,
+  hasPlanInUrl,
+  linkProblem,
+  looksLikePlan,
+  normaliseCode,
+  planStillRunning,
+  readInput,
+  writeInput,
+} from '../src/ui/state.ts';
 import { DEFAULT_INPUT } from '../src/config.ts';
 import type { PlanInput } from '../src/algorithm/types.ts';
 
@@ -30,6 +39,35 @@ describe('reading a plan from the URL', () => {
     expect(long.flight).toEqual(base.flight);
     expect(hasPlanInUrl('?dep=2026-09-16T10%3A35&arr=2026-09-15T13%3A35')).toBe(false);
     expect(hasPlanInUrl(writeInput(base))).toBe(true);
+  });
+
+  it('reports a bad value instead of planning around it', () => {
+    const changed = (key: string, value: string) => {
+      const q = new URLSearchParams(writeInput(base));
+      if (value) q.set(key, value);
+      else q.delete(key);
+      return linkProblem(`?${q}`);
+    };
+    expect(linkProblem(writeInput(base))).toBeNull();
+    expect(changed('to', 'Mars/Olympus')).toBe('zone');
+    expect(changed('to', '')).toBe('missing');
+    expect(changed('toAp', 'Oaxaca')).toBe('airport');
+    expect(changed('bed', '25:99')).toBe('time');
+    expect(changed('bed', base.habitualWake)).toBe('time');
+    expect(changed('caf', 'lots')).toBe('option');
+    expect(changed('pre', 'three')).toBe('option');
+    expect(changed('dep', '16 September')).toBe('flight');
+    expect(changed('arr', '2026-09-15T13:35')).toBe('order');
+    expect(changed('arr', '2026-09-20T13:35')).toBe('length');
+    expect(changed('via', 'MEX,America/Mexico_City,2026-09-16T12:00')).toBe('connection');
+  });
+
+  it('needs only the zones and the flight', () => {
+    const search = '?from=Europe/London&to=America/Mexico_City&dep=2027-01-03T22:30&arr=2027-01-04T04:35';
+    expect(hasPlanInUrl(search)).toBe(true);
+    expect(looksLikePlan('')).toBe(false);
+    expect(looksLikePlan('?utm_source=x')).toBe(false);
+    expect(looksLikePlan('?dep=2027')).toBe(true);
   });
 
   it('keeps a valid plan unchanged', () => {
