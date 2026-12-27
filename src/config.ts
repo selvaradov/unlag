@@ -51,7 +51,11 @@ export const MAX_TOTAL_WAKE_HOURS = 24;
 // A required nap tries to keep the time awake on either side of it within this.
 export const MAX_WAKE_AROUND_NAP_HOURS = 16;
 export const NAP_MIN_HOURS_BEFORE_BED = 8;
-export const NAP_EARLIEST_HOURS_AFTER_WAKE = 1;
+export const NAP_EARLIEST_HOURS_AFTER_WAKE = { required: 1, optional: 4 };
+// Time off the plane that is not free for a nap, around a landing or a departure.
+export const NAP_CLEAR_OF_FLIGHT_HOURS = { layoverAfterLanding: 0.75, layoverBeforeDeparture: 1 };
+// A place is good enough for a nap when it holds at least this share of the wanted length.
+export const NAP_MIN_SHARE = 0.75;
 // Naps at least this long are called sleep.
 export const LONG_NAP_IS_SLEEP_HOURS = 4;
 
@@ -79,9 +83,15 @@ export const BIOLOGICAL_NIGHT_AFTER_TMIN_HOURS = 3;
 export const MIN_INFLIGHT_SLEEP_HOURS = 2;
 export const INFLIGHT_SLEEP_MARGIN_MINUTES = 30;
 
+// Shortest sleep worth leaving the airport for on a layover, after travel to and from a bed.
+export const MIN_LAYOVER_SLEEP_HOURS = 4;
+export const LAYOVER_BED_TO_DEPARTURE_HOURS = 2.5;
+
 // Caffeine cutoff before bedtime and suggested dose, by habit.
 export const CAFFEINE_CUTOFF_HOURS = { none: 8, regular: 6 };
 export const CAFFEINE_DOSE = { none: '50 to 100 mg', regular: '100 to 200 mg' };
+// Cutoff before a nap taken on the ground, whatever the habit.
+export const CAFFEINE_CUTOFF_BEFORE_NAP_HOURS = 6;
 // Notice given before the caffeine cutoff.
 export const CAFFEINE_NOTICE_MINUTES = 30;
 // Suggest doses only when the waking stretch is at least this long.

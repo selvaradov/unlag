@@ -43,7 +43,8 @@ export function toICS(plan: Plan): string {
     .sort((a, b) => a.start - b.start);
   for (const { e, start } of entries) {
     const end = isPoint(e) || e.kind === 'caffeine' ? start + POINT_MINUTES * 60_000 : e.end;
-    const summary = e.kind === 'caffeine' ? LAST_CAFFEINE.calendar : eventTitle(e);
+    const lastCaffeine = e.note === 'beforeNap' ? LAST_CAFFEINE.beforeNap : LAST_CAFFEINE.calendar;
+    const summary = e.kind === 'caffeine' ? lastCaffeine : eventTitle(e);
     const description = instruction(plan, e);
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${e.kind}-${start}@unlag`);

@@ -2,6 +2,7 @@
 import { DateTime, Settings } from 'luxon';
 import { DEFAULT_INPUT } from '../src/config.ts';
 import { generatePlan } from '../src/algorithm/generate.ts';
+import { zoneOnJourney } from '../src/algorithm/journey.ts';
 import type { PlanInput } from '../src/algorithm/types.ts';
 
 Settings.defaultLocale = 'en-GB';
@@ -11,7 +12,7 @@ if (process.argv.includes('--json')) {
   console.log(JSON.stringify(plan));
   process.exit(0);
 }
-const zone = (t: number) => (t < plan.arrive ? input.homeZone : input.destZone);
+const zone = (t: number) => zoneOnJourney(plan.legs, t);
 const fmt = (t: number) => DateTime.fromMillis(t, { zone: zone(t) }).toFormat('ccc dd HH:mm ZZZZ');
 
 console.log(

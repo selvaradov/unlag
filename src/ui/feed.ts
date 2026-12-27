@@ -95,7 +95,7 @@ export function feedItems(plan: Plan): FeedItem[] {
   const cached = itemCache.get(plan);
   if (cached) return cached;
   const items: FeedItem[] = [];
-  const sleeps = plan.events.filter((e) => e.kind === 'sleep');
+  const rests = plan.events.filter((e) => e.kind === 'sleep' || e.kind === 'nap');
   const make = (
     event: PlanEvent,
     look: FeedItem['look'],
@@ -105,13 +105,13 @@ export function feedItems(plan: Plan): FeedItem[] {
   for (const e of plan.events) {
     if (e.kind === 'caffeine') {
       make(e, 'caffeine');
-      const nextSleep = sleeps.find((s) => s.start >= e.end);
-      if (nextSleep && nextSleep.start - e.end > 30 * MINUTE) {
+      const nextRest = rests.find((s) => s.start >= e.end);
+      if (nextRest && nextRest.start - e.end > 30 * MINUTE) {
         make(
-          { kind: 'caffeine', start: e.end, end: nextSleep.start },
+          { kind: 'caffeine', start: e.end, end: nextRest.start },
           'noCaffeine',
           FEED.noCaffeineTitle,
-          FEED.noCaffeineDetail,
+          e.note === 'beforeNap' ? FEED.noCaffeineBeforeNap : FEED.noCaffeineDetail,
         );
       }
     } else {

@@ -74,6 +74,8 @@ export function eventInstruction(e: PlanEvent, ctx: EventContext): string {
         ? 'Keep your blind down and your screen dim. Bright light now would make it harder to adjust.'
         : 'Keep lights and screens dim, and wear sunglasses if you go out in daylight. Bright light now would make it harder to adjust.';
     case 'caffeine':
+      if (e.note === 'beforeNap')
+        return `Have your last caffeine by ${ctx.endClock} so you can still nap later. It's fine again after the nap.`;
       return `Have your last caffeine by ${ctx.endClock} so it doesn't keep you up tonight.`;
     case 'caffeineDose':
       return "Have a coffee or a caffeine pill if you need it. Keep it small if you don't usually have caffeine.";
@@ -148,7 +150,11 @@ export const REFERENCES = {
 };
 export const FOOTER = `Rules from <a href="${REFERENCES.burgess}">Burgess, Using bright light and melatonin to reduce jet lag</a>, and the <a href="${REFERENCES.lightPrc}">light</a> and <a href="${REFERENCES.melatoninPrc}">melatonin</a> phase response curves. Not medical advice.`;
 
-export const LAST_CAFFEINE = { push: 'Last caffeine for today', calendar: 'Last caffeine' };
+export const LAST_CAFFEINE = {
+  push: 'Last caffeine for today',
+  calendar: 'Last caffeine',
+  beforeNap: 'Last caffeine before your nap',
+};
 
 // What comes next. The name follows "next is" or "until", the action follows "then".
 export interface NextWords {
@@ -208,6 +214,7 @@ export const FEED = {
   optional: '· optional',
   noCaffeineTitle: 'no more caffeine',
   noCaffeineDetail: 'Caffeine now could keep you up tonight.',
+  noCaffeineBeforeNap: 'Caffeine now could make it harder to nap.',
   caffeineFine: 'caffeine is fine',
   landed: (t: string) => `landed ${t}`,
   clocksChange: (hours: number, direction: Direction) =>

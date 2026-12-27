@@ -1,6 +1,24 @@
 export type Direction = 'delay' | 'advance';
 export type CaffeineHabit = 'none' | 'regular' | 'off';
 
+// A stop between two flights. Times are local wall clock times at the airport, ISO without offset.
+export interface Connection {
+  airport?: string;
+  zone: string;
+  arrive: string;
+  depart: string;
+}
+
+// One flight of the journey, as instants with the zones at either end.
+export interface Leg {
+  start: number;
+  end: number;
+  fromZone: string;
+  toZone: string;
+  fromAirport?: string;
+  toAirport?: string;
+}
+
 export interface PlanInput {
   homeZone: string;
   destZone: string;
@@ -10,8 +28,11 @@ export interface PlanInput {
   // Clock times as HH:MM in the home zone.
   habitualBed: string;
   habitualWake: string;
-  // Local wall clock times, ISO without offset, in the home and destination zones.
+  // The first departure and the final arrival, as local wall clock times, ISO without offset, in the
+  // home and destination zones.
   flight: { depart: string; arrive: string };
+  // Stops on the way, in order. Absent for a direct flight.
+  connections?: Connection[];
   // Wake time on the travel day, HH:MM in the home zone.
   travelDayWake?: string;
   preflightDays: number;
@@ -42,8 +63,10 @@ export interface Plan {
   input: PlanInput;
   direction: Direction;
   totalShiftHours: number;
+  // The first departure and the final landing.
   depart: number;
   arrive: number;
+  legs: Leg[];
   tmins: TminPoint[];
   events: PlanEvent[];
   // Tmin instant at which the target was reached, if within the plan.

@@ -1,7 +1,7 @@
 // The whole plan input lives in the URL query string so a plan is bookmarkable. The device also
 // remembers the plan last shown, so the installed app reopens on it rather than at the start page.
 import { generatePlan } from '../algorithm/generate.ts';
-import type { CaffeineHabit, PlanInput } from '../algorithm/types.ts';
+import type { CaffeineHabit, Connection, PlanInput } from '../algorithm/types.ts';
 import { LIMITS, clampDays, isClock, isZone, planProblem } from '../algorithm/validate.ts';
 import { DEFAULT_INPUT, PLAN_CODE } from '../config.ts';
 
@@ -12,6 +12,7 @@ const KEYS = {
   destAirport: 'toAp',
   depart: 'dep',
   arrive: 'arr',
+  connection: 'via',
   habitualBed: 'bed',
   habitualWake: 'wake',
   travelDayWake: 'twake',
@@ -28,6 +29,18 @@ export function defaultInput(): PlanInput {
   return JSON.parse(JSON.stringify(DEFAULT_INPUT));
 }
 
+const AIRPORT_CODE = /^[A-Z0-9]{3}$/;
+
+// A connection is its airport code, zone, arrival and departure, separated by commas.
+function readConnection(value: string): Connection {
+  const [airport = '', zone = '', arrive = '', depart = ''] = value.split(',');
+  return { airport: AIRPORT_CODE.test(airport) ? airport : undefined, zone, arrive, depart };
+}
+
+function writeConnection(c: Connection): string {
+  return [c.airport ?? '', c.zone, c.arrive, c.depart].join(',');
+}
+
 // Reads a plan from the query string. Every value is checked and falls back to the example when
 // it is missing or out of bounds, so nothing downstream sees an input it cannot plan.
 export function readInput(search: string): PlanInput {
@@ -38,9 +51,10 @@ export function readInput(search: string): PlanInput {
   const bool = (k: string, fallback: boolean) => (q.has(k) ? q.get(k) === '1' : fallback);
   const code = (k: string) => {
     const v = q.get(k) ?? '';
-    return /^[A-Z0-9]{3}$/.test(v) ? v : undefined;
+    return AIRPORT_CODE.test(v) ? v : undefined;
   };
   const caffeine = q.get(KEYS.caffeine);
+  const connections = q.getAll(KEYS.connection).map(readConnection);
   const candidate: PlanInput = {
     homeZone: zone(KEYS.homeZone, d.homeZone),
     destZone: zone(KEYS.destZone, d.destZone),
@@ -49,6 +63,7 @@ export function readInput(search: string): PlanInput {
     habitualBed: clock(KEYS.habitualBed, d.habitualBed),
     habitualWake: clock(KEYS.habitualWake, d.habitualWake),
     flight: { depart: q.get(KEYS.depart) ?? d.flight.depart, arrive: q.get(KEYS.arrive) ?? d.flight.arrive },
+    connections: connections.length ? connections : undefined,
     travelDayWake: isClock(q.get(KEYS.travelDayWake)) ? (q.get(KEYS.travelDayWake) as string) : undefined,
     preflightDays: clampDays(q.get(KEYS.preflightDays), LIMITS.preflightDays, d.preflightDays),
     postDays: clampDays(q.get(KEYS.postDays), LIMITS.postDays, d.postDays),
@@ -62,6 +77,7 @@ export function readInput(search: string): PlanInput {
   // A flight that cannot be planned is replaced by the example flight, zones and all.
   if (planProblem(candidate) !== null) {
     candidate.flight = { ...d.flight };
+    candidate.connections = undefined;
     candidate.homeZone = d.homeZone;
     candidate.destZone = d.destZone;
     candidate.homeAirport = d.homeAirport;
@@ -78,6 +94,7 @@ export function writeInput(input: PlanInput): string {
   if (input.destAirport) q.set(KEYS.destAirport, input.destAirport);
   q.set(KEYS.depart, input.flight.depart);
   q.set(KEYS.arrive, input.flight.arrive);
+  for (const c of input.connections ?? []) q.append(KEYS.connection, writeConnection(c));
   q.set(KEYS.habitualBed, input.habitualBed);
   q.set(KEYS.habitualWake, input.habitualWake);
   q.set(KEYS.travelDayWake, input.travelDayWake ?? '');
@@ -94,7 +111,11 @@ export function hasPlanInUrl(search: string): boolean {
   const q = new URLSearchParams(search);
   if (!q.has(KEYS.depart) || !q.has(KEYS.arrive)) return false;
   const read = readInput(search);
-  return read.flight.depart === q.get(KEYS.depart) && read.flight.arrive === q.get(KEYS.arrive);
+  return (
+    read.flight.depart === q.get(KEYS.depart) &&
+    read.flight.arrive === q.get(KEYS.arrive) &&
+    (read.connections?.length ?? 0) === q.getAll(KEYS.connection).length
+  );
 }
 
 // True when the query string carries a plan whose scheduled days have not yet ended.

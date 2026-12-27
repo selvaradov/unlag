@@ -1,12 +1,18 @@
 // Formatting helpers shared by the header, timeline, text list and calendar export.
 import { DateTime } from 'luxon';
+import { zoneOnJourney } from '../algorithm/journey.ts';
 import type { Plan, PlanEvent } from '../algorithm/types.ts';
 import { DAYLIGHT_HOURS } from '../config.ts';
 import { localHour } from '../algorithm/time.ts';
 import { eventInstruction, type EventContext } from '../copy.ts';
 
 export function zoneAt(plan: Plan, t: number): string {
-  return t < plan.arrive ? plan.input.homeZone : plan.input.destZone;
+  return zoneOnJourney(plan.legs, t);
+}
+
+// The zone shown beside the one in effect, home once away from it and the destination before that.
+export function otherZoneAt(plan: Plan, t: number): string {
+  return zoneAt(plan, t) === plan.input.homeZone ? plan.input.destZone : plan.input.homeZone;
 }
 
 export function dt(plan: Plan, t: number, zone = zoneAt(plan, t)): DateTime {

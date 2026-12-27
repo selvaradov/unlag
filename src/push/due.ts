@@ -31,7 +31,7 @@ function sentence(s: string): string {
 }
 
 function title(e: PlanEvent): string {
-  if (e.kind === 'caffeine') return LAST_CAFFEINE.push;
+  if (e.kind === 'caffeine') return e.note === 'beforeNap' ? LAST_CAFFEINE.beforeNap : LAST_CAFFEINE.push;
   return sentence(eventTitle(e)) + (e.optional ? ' (optional)' : '');
 }
 
