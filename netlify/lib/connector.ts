@@ -5,7 +5,7 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { generatePlan } from '../../src/algorithm/generate.ts';
 import { journeyLegs, layovers } from '../../src/algorithm/journey.ts';
-import type { Plan, PlanInput } from '../../src/algorithm/types.ts';
+import type { Plan, PlanEvent, PlanInput } from '../../src/algorithm/types.ts';
 import { LIMITS, isClock, isLocal, planProblem } from '../../src/algorithm/validate.ts';
 import { APP_NAME, CONNECTOR } from '../../src/copy.ts';
 import { type Airport, findAirport, loadAirports } from '../../src/data/airports.ts';
@@ -149,7 +149,7 @@ export function planResult(plan: Plan, origin: string): PlanResult {
       const zone = zoneAt(plan, e.start);
       return {
         start: iso(e.start, zone),
-        end: iso(e.end, zone),
+        end: iso(e.end, zoneAt(plan, e.end)),
         time_zone: zone,
         title: titleFor(plan, e),
         instruction: instruction(plan, e),
@@ -157,6 +157,13 @@ export function planResult(plan: Plan, origin: string): PlanResult {
       };
     }),
   };
+}
+
+// Start and end on the local clock at each, with the zones named when the clocks change in between.
+function span(plan: Plan, e: PlanEvent): string {
+  const changes = zoneAt(plan, e.start) !== zoneAt(plan, e.end);
+  const at = (t: number) => (changes ? `${clock(plan, t)} ${zoneAbbr(plan, t)}` : clock(plan, t));
+  return `${at(e.start)} to ${at(e.end)}`;
 }
 
 // The result as text, a heading per day. An instruction is spelled out the first time only.
@@ -169,9 +176,7 @@ export function planText(plan: Plan, result: PlanResult): string {
     if (day !== heading) lines.push('', day);
     heading = day;
     const { title, instruction: how, optional } = result.schedule[i];
-    const time = isPoint(e)
-      ? clock(plan, e.start)
-      : `${clock(plan, e.start)} to ${clock(plan, e.end, zoneAt(plan, e.start))}`;
+    const time = isPoint(e) ? clock(plan, e.start) : span(plan, e);
     const detail = explained.has(how) ? '' : ` ${how}`;
     explained.add(how);
     lines.push(`- ${time} ${title}${optional ? ' (optional)' : ''}.${detail}`);

@@ -50,6 +50,11 @@ describe('a trip from Claude', () => {
       optional: true,
     });
     expect(text).toContain('- 14:00 to 14:30 nap if you can (optional).');
+    // The window opens on London time over the Atlantic and closes on Mexican time.
+    expect(text).toMatch(/- 09:00 GMT to 08:00 CST caffeine is fine\. Have your last caffeine by 08:00/);
+    expect(
+      result.schedule.find((e) => e.title === 'caffeine is fine' && e.start === '2027-01-04T09:00:00+00:00')!.end,
+    ).toBe('2027-01-04T08:00:00-06:00');
   });
 
   it('passes the options on', () => {
