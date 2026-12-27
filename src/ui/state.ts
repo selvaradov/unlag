@@ -65,12 +65,12 @@ function parseInput(q: URLSearchParams): PlanInput {
     flight: { depart: q.get(KEYS.depart) ?? d.flight.depart, arrive: q.get(KEYS.arrive) ?? d.flight.arrive },
     connections: connections.length ? connections : undefined,
     travelDayWake: isClock(q.get(KEYS.travelDayWake)) ? (q.get(KEYS.travelDayWake) as string) : undefined,
-    preflightDays: clampDays(q.get(KEYS.preflightDays), LIMITS.preflightDays, d.preflightDays),
-    postDays: clampDays(q.get(KEYS.postDays), LIMITS.postDays, d.postDays),
+    // An absent value means the default, where Number(null) would read as zero.
+    preflightDays: clampDays(q.get(KEYS.preflightDays) || d.preflightDays, LIMITS.preflightDays, d.preflightDays),
+    postDays: clampDays(q.get(KEYS.postDays) || d.postDays, LIMITS.postDays, d.postDays),
     caffeine: CAFFEINE_HABITS.includes(caffeine as CaffeineHabit) ? (caffeine as CaffeineHabit) : d.caffeine,
     melatonin: bool(KEYS.melatonin, d.melatonin),
     lightBox: bool(KEYS.lightBox, d.lightBox),
-    // An absent value means the default, where Number(null) would read as zero.
     napAfterLandingHours: clampTo(
       q.get(KEYS.napAfterLandingHours) || d.napAfterLandingHours,
       LIMITS.napAfterLandingHours,

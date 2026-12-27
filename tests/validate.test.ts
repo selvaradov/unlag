@@ -68,6 +68,8 @@ describe('reading a plan from the URL', () => {
   it('needs only the zones and the flight', () => {
     const search = '?from=Europe/London&to=America/Mexico_City&dep=2027-01-03T22:30&arr=2027-01-04T04:35';
     expect(hasPlanInUrl(search)).toBe(true);
+    expect(readInput(search)).toMatchObject({ preflightDays: 3, postDays: 5, napAfterLandingHours: 3 });
+    expect(readInput(`${search}&pre=0`).preflightDays).toBe(0);
     expect(looksLikePlan('')).toBe(false);
     expect(looksLikePlan('?utm_source=x')).toBe(false);
     expect(looksLikePlan('?dep=2027')).toBe(true);
