@@ -37,15 +37,20 @@ Everything hangs off one point.
   90 minutes after landing; landing within a few hours of habitual wake counts
   as morning. Waking stretches over 18 h get a nap, optional to 20 h and
   required beyond, sized from 90 minutes to 4 h with the day and up to 6 h when
-  the waking total would pass 24 h. It goes on the plane where possible, in the
-  body's early afternoon or an avoid-light window, at least eight hours before
-  bed. Shown times round to 15 minutes for light and 30 for sleep.
+  the waking total would pass 24 h. A required nap goes on the plane where
+  possible. An optional one starts at least four hours after waking, in the
+  body's early afternoon, on the plane or after landing. Both end eight hours
+  before bed. Shown times round to 15 minutes for light and 30 for sleep.
 - **Caffeine** is a wakefulness tool with a cutoff before bed, six hours for
-  regular users and eight otherwise, never before a nap, and never within an
-  hour of the cutoff.
+  regular users and eight otherwise. Before a nap on board there is none; before
+  one on the ground it stops six hours ahead. Doses keep an hour from the cutoff.
 - **Melatonin** for advances is timed to shift the clock. For delays the
   shifting dose would fall in the biological morning, so it is offered only as
   an optional sleep aid and no shift is counted on it.
+
+- **Connections.** Clocks change at each landing. Sleep and naps stay within one
+  flight or one stop, and a stop with room for four hours in bed at night by
+  body clock gets a night. The faster rates start at the final landing.
 
 Constants are in `src/config.ts`, all text in `src/copy.ts`, including the
 method explanation served at `/how`.
@@ -68,8 +73,8 @@ the other zone's time on the right where there is room. Instructions are a
 single metro style line: sleep (teal), get bright light (saffron) and avoid
 bright light (hollow saffron) are thick segments with a station and icon at
 each start, labelled with the action, duration and, when current, the end
-time. The flight kinks the line and its span is shaded; the axis breaks at
-landing with a dashed rule carrying the zone names. Caffeine (espresso) and
+time. Each flight kinks the line and its span is shaded; the axis breaks where
+a landing changes the clock, with a dashed rule carrying the zone names. Caffeine (espresso) and
 melatonin (plum) run on a thin line to the right, solid while caffeine is fine,
 dashed after the cutoff, with a dot per dose. Labels are laid out in a pass that
 pushes colliding labels down and drops lines when there is no room. A dashed
@@ -102,7 +107,7 @@ before the first paint.
 
 ## Flight lookup
 
-A flight number and date fill in the airports and times through a Netlify
+A flight number and date fill in the airports, times and any stops through a Netlify
 Function, `netlify/functions/flight.mts`, which calls FlightAware AeroAPI's
 schedules endpoint with a key held in the environment. Schedules are published
 up to a year ahead; UTC times are converted with the airport's zone. The
@@ -168,7 +173,8 @@ zone is on Netlify DNS.
 
 Layout:
 
-- `src/algorithm/` pure plan generation in UTC, plus input validation
+- `src/algorithm/` pure plan generation in UTC, the flights and layovers of a
+  journey, plus input validation
 - `src/push/` the messages due in a window
 - `src/ui/` feed, headline, day list, trip card, walkthrough, trip fields,
   airport picker, notify, URL state, calendar export
@@ -185,7 +191,8 @@ Layout:
   rules are traceable; the model is used once as a check.
 - A day's shift is earned from the light the schedule actually allows, not a
   fixed daily step.
-- Plans live in the URL; there are no accounts.
+- Plans live in the URL; there are no accounts. Each connection, up to three, is
+  a `via` value of airport, zone, arrival and departure.
 - Amadeus was dropped when its self service portal closed; AeroDataBox was
   dropped because its forward window is a few days.
 - Timeshifter's vertical time axis and categories are shared as function; the
@@ -201,5 +208,5 @@ and the font licence sits beside the fonts.
 
 ## Not built
 
-Return trips and multi city plans, a daily check in that re-anchors Tmin,
+Return trips and stays in several cities, a daily check in that re-anchors Tmin,
 sunrise and sunset on the timeline, and any collection of outcomes.

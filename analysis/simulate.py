@@ -14,7 +14,7 @@ simulated alongside for comparison.
 
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -42,8 +42,12 @@ def load_plan(path: Path) -> dict:
 
 
 def zone_at(t_ms: float, plan: dict) -> ZoneInfo:
-    z = plan["input"]["homeZone"] if t_ms < plan["arrive"] else plan["input"]["destZone"]
-    return ZoneInfo(z)
+    landed = [leg["toZone"] for leg in plan["legs"] if leg["end"] <= t_ms]
+    return ZoneInfo(landed[-1] if landed else plan["input"]["homeZone"])
+
+
+def on_board(t_ms: float, plan: dict) -> bool:
+    return any(leg["start"] <= t_ms < leg["end"] for leg in plan["legs"])
 
 
 def local_hour(t_ms: float, plan: dict) -> float:
@@ -88,9 +92,9 @@ def clock(hhmm: str) -> float:
 
 
 def lux_unmanaged(t_ms: float, plan: dict) -> float:
-    """Someone who ignores jet lag: home routine until the flight, destination routine after landing."""
+    """Someone who ignores jet lag: home routine until the flight, local routine after each landing."""
     zone = zone_at(t_ms, plan)
-    if plan["depart"] <= t_ms < plan["arrive"]:
+    if on_board(t_ms, plan):
         return LUX["flight"]
     if habitual_sleep(t_ms, plan, zone):
         return LUX["sleep"]
