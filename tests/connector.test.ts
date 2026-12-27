@@ -112,6 +112,9 @@ describe('the connector address', () => {
       clientInfo: { name: 'test', version: '1' },
     });
     expect(result.serverInfo.name).toBe('unlag');
+    expect(result.serverInfo.icons).toEqual([
+      { src: expect.stringMatching(/^data:image\/png;base64,/), mimeType: 'image/png', sizes: ['128x128'] },
+    ]);
     expect(result.instructions).toContain('create_plan');
   });
 

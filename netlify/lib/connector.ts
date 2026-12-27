@@ -11,6 +11,7 @@ import { APP_NAME, CONNECTOR } from '../../src/copy.ts';
 import { type Airport, findAirport, loadAirports } from '../../src/data/airports.ts';
 import { clock, dayLabel, duration, instruction, isPoint, titleFor, zoneAbbr, zoneAt } from '../../src/ui/format.ts';
 import { defaultInput, writeInput } from '../../src/ui/state.ts';
+import { CONNECTOR_ICON } from './icon.ts';
 
 const FIELDS = CONNECTOR.fields;
 const clockTime = (what: string) => z.string().refine(isClock, CONNECTOR.errors.clock).describe(what);
@@ -193,7 +194,7 @@ export async function createPlan(trip: Trip, origin: string, now = Date.now()) {
 
 export function connectorServer(origin: string): McpServer {
   const server = new McpServer(
-    { name: APP_NAME.toLowerCase(), title: APP_NAME, version: '1.0.0' },
+    { name: APP_NAME.toLowerCase(), title: APP_NAME, version: '1.0.0', icons: [CONNECTOR_ICON] },
     { instructions: CONNECTOR.instructions },
   );
   server.registerTool(
