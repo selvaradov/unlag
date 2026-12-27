@@ -4,7 +4,8 @@ import { zoneOnJourney } from '../algorithm/journey.ts';
 import type { Plan, PlanEvent } from '../algorithm/types.ts';
 import { DAYLIGHT_HOURS } from '../config.ts';
 import { localHour } from '../algorithm/time.ts';
-import { eventInstruction, type EventContext } from '../copy.ts';
+import { FEED, eventInstruction, eventTitle, zoneCity, type EventContext } from '../copy.ts';
+import { airportsNow, findAirport } from '../data/airports.ts';
 
 export function zoneAt(plan: Plan, t: number): string {
   return zoneOnJourney(plan.legs, t);
@@ -13,6 +14,18 @@ export function zoneAt(plan: Plan, t: number): string {
 // The zone shown beside the one in effect, home once away from it and the destination before that.
 export function otherZoneAt(plan: Plan, t: number): string {
   return zoneAt(plan, t) === plan.input.homeZone ? plan.input.destZone : plan.input.homeZone;
+}
+
+// The city of an airport once the list is loaded, else its code or the city its zone is named after.
+export function placeName(airport: string | undefined, zone: string): string {
+  if (!airport) return zoneCity(zone);
+  return findAirport(airportsNow() ?? [], airport)?.city ?? airport;
+}
+
+// An event's title, with the city a flight goes to when the journey has several.
+export function titleFor(plan: Plan, e: PlanEvent): string {
+  const leg = e.kind === 'flight' && plan.legs.length > 1 && plan.legs.find((l) => l.start === e.start);
+  return leg ? FEED.flightTo(placeName(leg.toAirport, leg.toZone)) : eventTitle(e);
 }
 
 export function dt(plan: Plan, t: number, zone = zoneAt(plan, t)): DateTime {

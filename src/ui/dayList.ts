@@ -40,10 +40,13 @@ export function dayRows(plan: Plan, now: number): DayRow[] {
     const startZone = zoneAt(plan, t.toMillis());
     const day = DateTime.fromMillis(t.toMillis(), { zone: startZone });
     const dayEnd = day.plus({ days: 1 }).startOf('day');
-    const spansLanding = t.toMillis() <= plan.arrive && plan.arrive < dayEnd.toMillis();
-    const end = spansLanding
-      ? DateTime.fromMillis(plan.arrive, { zone: plan.input.destZone }).plus({ days: 1 }).startOf('day')
-      : dayEnd;
+    // A landing during the day ends it at midnight on the clock landed at.
+    let end = dayEnd;
+    for (const leg of plan.legs) {
+      if (t.toMillis() <= leg.end && leg.end < end.toMillis())
+        end = DateTime.fromMillis(leg.end, { zone: leg.toZone }).plus({ days: 1 }).startOf('day');
+    }
+    const spansLanding = t.toMillis() <= plan.arrive && plan.arrive < end.toMillis();
     const zone = zoneAt(plan, end.toMillis() - 1);
     // Noon of this local day in the row's zone, to noon the next day.
     const stripStart = DateTime.fromMillis(end.toMillis() - 1, { zone })

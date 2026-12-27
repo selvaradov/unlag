@@ -5,9 +5,10 @@
 import { DateTime } from 'luxon';
 import { updateElement } from './dom.ts';
 import type { Plan, PlanEvent } from '../algorithm/types.ts';
+import { clockChangeHours, onBoardAt } from '../algorithm/journey.ts';
 import { HOUR, MINUTE } from '../algorithm/time.ts';
-import { FEED, eventTitle } from '../copy.ts';
-import { clock, duration, instruction, isPoint, zoneAbbr, zoneAt } from './format.ts';
+import { FEED, zoneCity } from '../copy.ts';
+import { clock, duration, instruction, isPoint, otherZoneAt, titleFor, zoneAbbr, zoneAt } from './format.ts';
 import { ICONS, type IconName } from './icons.ts';
 
 export const DEFAULT_PX_PER_HOUR = 56;
@@ -99,7 +100,7 @@ export function feedItems(plan: Plan): FeedItem[] {
   const make = (
     event: PlanEvent,
     look: FeedItem['look'],
-    title = eventTitle(event),
+    title = titleFor(plan, event),
     detail = instruction(plan, event),
   ) => items.push({ event, look, icon: LOOK_TO_ICON[look], title, detail });
   for (const e of plan.events) {
@@ -150,7 +151,7 @@ interface Mark {
   day: string;
 }
 
-// Hour marks in the zone in effect, re-snapped to the destination clock at landing.
+// Hour marks in the zone in effect, re-snapped to the local clock at each landing.
 function hourMarks(plan: Plan): Mark[] {
   const cached = markCache.get(plan);
   if (cached) return cached;
@@ -159,22 +160,22 @@ function hourMarks(plan: Plan): Mark[] {
   let t = DateTime.fromMillis(axisStart(plan), { zone });
   while (t.toMillis() <= plan.planEnd) {
     const ms = t.toMillis();
-    const otherZone = zone === plan.input.homeZone ? plan.input.destZone : plan.input.homeZone;
     const dayStart = t.hour === 0 && t.minute === 0;
     const day = dayStart ? DateTime.fromMillis(ms, { zone: zoneAt(plan, ms) }) : null;
     out.push({
       t: ms,
       hour: t.hour,
       label: t.toFormat('HH:mm'),
-      other: DateTime.fromMillis(ms, { zone: otherZone }).toFormat('HH:mm'),
+      other: DateTime.fromMillis(ms, { zone: otherZoneAt(plan, ms) }).toFormat('HH:mm'),
       dayStart,
       dayLabel: day?.toFormat('cccc d LLLL') ?? '',
       day: day?.toISODate() ?? '',
     });
     let next = t.plus({ hours: 1 });
-    if (ms < plan.arrive && next.toMillis() > plan.arrive) {
-      zone = plan.input.destZone;
-      next = DateTime.fromMillis(plan.arrive, { zone }).startOf('hour').plus({ hours: 1 });
+    const landing = plan.legs.find((leg) => ms < leg.end && next.toMillis() > leg.end);
+    if (landing) {
+      zone = landing.toZone;
+      next = DateTime.fromMillis(landing.end, { zone }).startOf('hour').plus({ hours: 1 });
     }
     t = next;
   }
@@ -363,38 +364,44 @@ export function renderFeed(plan: Plan, opts: FeedOptions, existing?: HTMLElement
     }
   }
 
-  // Guide line with the flight kink. The flight span is shaded, and the axis breaks at landing
+  // Guide lines with a kink for each flight. Flight spans are shaded, and the axis breaks at a landing
   // where the clock changes, with the zone names at either end of the break.
-  const yDep = y(plan.depart);
-  const yArr = y(plan.arrive);
-  const bend = Math.min(10, (yArr - yDep) / 4);
   const gap = 7;
-  svg.push(
-    `<rect class="flight-band" x="${LEFT_COL}" y="${yDep}" width="${width - rightCol - LEFT_COL}" height="${yArr - yDep}"/>`,
-  );
-  svg.push(
-    `<path class="guide" d="M${mainX},${FEED_PAD_TOP} V${yDep} l${m.kink},${bend} V${yArr - bend - gap} M${mainX},${yArr + gap} V${height}"/>`,
-  );
-  svg.push(`<line class="guide" x1="${sideX}" x2="${sideX}" y1="${FEED_PAD_TOP}" y2="${yArr - gap}"/>`);
-  svg.push(`<line class="guide" x1="${sideX}" x2="${sideX}" y1="${yArr + gap}" y2="${height}"/>`);
-  svg.push(`<line class="zone-break" x1="${LEFT_COL - 4}" x2="${width - rightCol + 4}" y1="${yArr}" y2="${yArr}"/>`);
-  svg.push(
-    `<text class="zone-break-label" x="${LEFT_COL - 8}" y="${yArr + 4}" text-anchor="end">${zoneAbbr(plan, plan.arrive)}</text>`,
-  );
-  if (!narrow) {
+  let mainGuide = `M${mainX},${FEED_PAD_TOP}`;
+  let sideTop = FEED_PAD_TOP;
+  for (const leg of plan.legs) {
+    const yDep = y(leg.start);
+    const yArr = y(leg.end);
+    const bend = Math.min(10, (yArr - yDep) / 4);
+    const breaks = clockChangeHours(leg) !== 0;
     svg.push(
-      `<text class="zone-break-label other" x="${width - rightCol + 8}" y="${yArr + 4}">${zoneAbbr(plan, plan.arrive, plan.input.homeZone)}</text>`,
+      `<rect class="flight-band" x="${LEFT_COL}" y="${yDep}" width="${width - rightCol - LEFT_COL}" height="${yArr - yDep}"/>`,
     );
+    mainGuide += ` V${yDep} l${m.kink},${bend} V${yArr - bend - gap} M${mainX},${yArr + gap}`;
+    if (!breaks) continue;
+    svg.push(`<line class="guide" x1="${sideX}" x2="${sideX}" y1="${sideTop}" y2="${yArr - gap}"/>`);
+    sideTop = yArr + gap;
+    svg.push(`<line class="zone-break" x1="${LEFT_COL - 4}" x2="${width - rightCol + 4}" y1="${yArr}" y2="${yArr}"/>`);
+    svg.push(
+      `<text class="zone-break-label" x="${LEFT_COL - 8}" y="${yArr + 4}" text-anchor="end">${zoneAbbr(plan, leg.end)}</text>`,
+    );
+    if (!narrow) {
+      svg.push(
+        `<text class="zone-break-label other" x="${width - rightCol + 8}" y="${yArr + 4}">${zoneAbbr(plan, leg.end, otherZoneAt(plan, leg.end))}</text>`,
+      );
+    }
   }
-
-  const onMain = (t: number) => (t > plan.depart && t < plan.arrive ? mainX + m.kink : mainX);
+  svg.push(`<path class="guide" d="${mainGuide} V${height}"/>`);
+  svg.push(`<line class="guide" x1="${sideX}" x2="${sideX}" y1="${sideTop}" y2="${height}"/>`);
+  const onMain = (t: number) => (onBoardAt(plan.legs, t) ? mainX + m.kink : mainX);
+  const onClockChange = (t: number) => plan.legs.some((leg) => leg.end === t && clockChangeHours(leg) !== 0);
   const selectedKey = opts.selected ? `${opts.selected.look}-${opts.selected.event.start}` : '';
   const isMain = (o: FeedItem) => ['sleep', 'nap', 'light', 'dark'].includes(o.look);
   const isSideLine = (o: FeedItem) => o.look === 'caffeine' || o.look === 'noCaffeine';
   const mainStarts = items
     .filter(isMain)
     .map((o) => o.event.start)
-    .concat([plan.depart, plan.arrive])
+    .concat(plan.legs.flatMap((leg) => [leg.start, leg.end]))
     .sort((a, b) => a - b);
   const sideStarts = items
     .filter((o) => !isMain(o) && o.look !== 'flight')
@@ -453,8 +460,9 @@ export function renderFeed(plan: Plan, opts: FeedOptions, existing?: HTMLElement
         );
         lines.push(line('seg-meta', label.duration, metaH));
         if (active) lines.push(line('seg-until', FEED.until(label.endClock), metaH));
-        // An item starting on a day boundary keeps its label below the date rule.
-        const onBoundary = marks.some((mk) => mk.dayStart && Math.abs(mk.t - e.start) < 15 * MINUTE);
+        // An item starting on a day boundary or a clock change keeps its label below the rule.
+        const onBoundary =
+          onClockChange(e.start) || marks.some((mk) => mk.dayStart && Math.abs(mk.t - e.start) < 15 * MINUTE);
         blocks.push({
           lane: 'main',
           top: onBoundary ? y0 + 4 : y0 - m.font * 0.6,
@@ -466,6 +474,23 @@ export function renderFeed(plan: Plan, opts: FeedOptions, existing?: HTMLElement
         break;
       }
       case 'flight': {
+        const yDep = y(e.start);
+        const yArr = y(e.end);
+        const legIndex = plan.legs.findIndex((leg) => leg.start === e.start);
+        const leg = plan.legs[legIndex];
+        const nextLeg = plan.legs[legIndex + 1];
+        const change = clockChangeHours(leg);
+        // The city gives way to its code when there is no room, and a direct flight has no city to name.
+        const full = `${item.title} · ${label.duration}`;
+        const title =
+          plan.legs.length === 1
+            ? full
+            : fitPreferring([full, item.title, FEED.flightTo(leg.toAirport ?? zoneCity(leg.toZone))], mainRoom, m.font);
+        const landed = [line('seg-title landing', FEED.landed(label.endClock), titleH)];
+        if (nextLeg) {
+          landed.push(line('seg-meta', FEED.layover(duration(nextLeg.start - leg.end)), metaH));
+        }
+        if (change !== 0) landed.push(line('seg-meta', FEED.clocksChange(change), metaH));
         let body = `<circle class="station" cx="${mainX}" cy="${yDep}" r="${m.station}"/>${icon('planeTakeoff', mainX, yDep, m.icon, 'var(--station-ink)')}`;
         body += `<circle class="station" cx="${mainX}" cy="${yArr}" r="${m.station}"/>${icon('planeLanding', mainX, yArr, m.icon, 'var(--station-ink)')}`;
         g(body, 'look-flight');
@@ -476,19 +501,16 @@ export function renderFeed(plan: Plan, opts: FeedOptions, existing?: HTMLElement
           maxY: yDep + m.station,
           x: labelX,
           item: i,
-          lines: [line('seg-title', `${item.title} · ${label.duration}`, titleH)],
+          lines: [line('seg-title', title, titleH)],
         });
         // The landing label sits under the break rule, not across it.
         blocks.push({
           lane: 'main',
           top: yArr + 6,
-          maxY: nextStart(mainStarts, plan.arrive),
+          maxY: nextStart(mainStarts, e.end),
           x: labelX,
           item: i,
-          lines: [
-            line('seg-title landing', FEED.landed(label.endClock), titleH),
-            line('seg-meta', FEED.clocksChange(plan.totalShiftHours, plan.direction), metaH),
-          ],
+          lines: landed,
         });
         break;
       }
@@ -525,7 +547,7 @@ export function renderFeed(plan: Plan, opts: FeedOptions, existing?: HTMLElement
         g(body, `look-${item.look}`);
         blocks.push({
           lane: 'side',
-          top: y0 - m.font * 0.6,
+          top: onClockChange(e.start) ? y0 + 4 : y0 - m.font * 0.6,
           maxY: nextStart(sideStarts, e.start),
           x: sideLabelX,
           item: i,

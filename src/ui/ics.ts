@@ -2,8 +2,8 @@
 import { DateTime } from 'luxon';
 import type { Plan, PlanEvent } from '../algorithm/types.ts';
 import { CAFFEINE_NOTICE_MINUTES } from '../config.ts';
-import { APP_NAME, LAST_CAFFEINE, eventTitle } from '../copy.ts';
-import { instruction, isPoint } from './format.ts';
+import { APP_NAME, LAST_CAFFEINE } from '../copy.ts';
+import { instruction, isPoint, titleFor } from './format.ts';
 
 const POINT_MINUTES = 15;
 const ALARM_MINUTES: Partial<Record<PlanEvent['kind'], number>> = {
@@ -44,7 +44,7 @@ export function toICS(plan: Plan): string {
   for (const { e, start } of entries) {
     const end = isPoint(e) || e.kind === 'caffeine' ? start + POINT_MINUTES * 60_000 : e.end;
     const lastCaffeine = e.note === 'beforeNap' ? LAST_CAFFEINE.beforeNap : LAST_CAFFEINE.calendar;
-    const summary = e.kind === 'caffeine' ? lastCaffeine : eventTitle(e);
+    const summary = e.kind === 'caffeine' ? lastCaffeine : titleFor(plan, e);
     const description = instruction(plan, e);
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${e.kind}-${start}@unlag`);

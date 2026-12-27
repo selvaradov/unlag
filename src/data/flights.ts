@@ -29,6 +29,8 @@ export interface FlightResult {
   depart: string;
   arrive: string;
   stops: string[];
+  // Each flight of the journey in order, one per stop and a last one to the destination.
+  flights: { to: Airport; depart: string; arrive: string }[];
 }
 
 export type LookupError =
@@ -78,12 +80,26 @@ export function mapLookup(lookup: FlightLookup, airports: Airport[]): FlightResu
   const depart = wall(first?.departure, first?.departureUtc, from);
   const arrive = wall(last?.arrival, last?.arrivalUtc, to);
   if (!from || !to || !depart || !arrive) throw new FlightLookupError('unknown-airport');
+  const legs = points.slice(1).map((point, i) => {
+    const start = points[i];
+    const airport = resolve(point, airports);
+    return {
+      to: airport,
+      depart: wall(start.departure, start.departureUtc, resolve(start, airports)),
+      arrive: wall(point.arrival, point.arrivalUtc, airport),
+    };
+  });
+  // A stop without a known airport or both its times leaves the journey as one flight.
+  const known = legs.filter((leg): leg is FlightResult['flights'][number] =>
+    Boolean(leg.to && leg.depart && leg.arrive),
+  );
   return {
     from,
     to,
     depart,
     arrive,
     stops: points.slice(1, -1).map((p) => p.code),
+    flights: known.length === legs.length ? known : [{ to, depart, arrive }],
   };
 }
 

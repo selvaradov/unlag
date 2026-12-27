@@ -94,6 +94,9 @@ export const FORM = {
   airportPlaceholder: 'Airport code or city',
   depart: 'Departure, local time',
   arrive: 'Arrival, local time',
+  connection: 'Connecting flight',
+  addConnection: 'Add a connecting flight',
+  removeConnection: 'Remove',
   bed: 'Usual bedtime',
   wake: 'Usual wake time',
   travelWake: 'Wake time on travel day',
@@ -114,6 +117,8 @@ export const FORM = {
     sleepZero: 'Bedtime and wake time are the same.',
     flightLength: 'That journey is longer than two days. Check the dates.',
     airport: 'Pick both airports from the list.',
+    connectionIncomplete: 'Fill in the connecting flight, or remove it.',
+    connectionOrder: 'A connecting flight leaves before the one before it lands. Check the dates and local times.',
   },
 };
 
@@ -217,8 +222,10 @@ export const FEED = {
   noCaffeineBeforeNap: 'Caffeine now could make it harder to nap.',
   caffeineFine: 'caffeine is fine',
   landed: (t: string) => `landed ${t}`,
-  clocksChange: (hours: number, direction: Direction) =>
-    `clocks ${direction === 'delay' ? 'back' : 'forward'} ${hours} h`,
+  // Hours forward, or back when negative.
+  clocksChange: (hours: number) => `clocks ${hours < 0 ? 'back' : 'forward'} ${Math.abs(hours)} h`,
+  flightTo: (place: string) => `flight to ${place}`,
+  layover: (length: string) => `${length} layover`,
 };
 
 export const DAYLIST = {
@@ -258,6 +265,8 @@ export const DAY_AXIS = {
 
 export const SUMMARY = {
   route: (from: string, to: string) => `${from} to ${to}`,
+  codes: (from: string, to: string, via: string[]) => `${from} to ${to}${via.length ? ` via ${via.join(', ')}` : ''}`,
+  layover: (place: string, length: string) => `${length} layover in ${place}`,
   flight: (day: string, dep: string, arr: string, length: string) => `${day} · ${dep} to ${arr} · ${length}`,
   shift: (hours: number, direction: Direction) =>
     direction === 'delay'
@@ -284,11 +293,11 @@ export const METHOD: { title: string; text: string }[] = [
   },
   {
     title: 'Sleep is protected',
-    text: "Bedtime shifts by up to an hour a day before the flight, but a night is never cut below six and a half hours. A day over eighteen hours gets a nap, optional up to twenty hours and required beyond that. The nap grows with the day, from ninety minutes to four hours, and stretches to six when the waking total would otherwise pass twenty four hours. It goes on the plane where possible, in the early afternoon by your body clock or in a window where you're avoiding light anyway, and never within eight hours of the next bedtime. Landing in the small hours means bed on arrival; landing near your usual wake time means staying up until that evening.",
+    text: 'Bedtime shifts by up to an hour a day before the flight, but a night is never cut below six and a half hours. A day over eighteen hours gets a nap, optional up to twenty hours and required beyond that. The nap grows with the day, from ninety minutes to four hours, and stretches to six when the waking total would otherwise pass twenty four hours. A required nap goes on the plane where possible. An optional one waits until at least four hours after you wake and aims for the early afternoon by your body clock, when sleep comes easily, on the plane or after landing. Neither falls within eight hours of the next bedtime. With a connection, sleep and naps stay within one flight or one stop, and a stop long enough for a night gets one. Landing in the small hours means bed on arrival; landing near your usual wake time means staying up until that evening.',
   },
   {
     title: 'Caffeine and melatonin',
-    text: "Caffeine is a wakefulness tool with a cutoff before bed, six hours for regular users and eight for others. Melatonin taken in the biological afternoon advances the clock, so for eastward trips it's timed to do that. For westward trips the shifting dose would fall in the biological morning, which is impractical, so it's offered only as an optional sleep aid. Its effect on the clock depends on the hour by your body clock, which the plan doesn't track closely, so no shift is counted on it.",
+    text: "Caffeine is a wakefulness tool with a cutoff before bed, six hours for regular users and eight for others, and six hours before a nap on the ground. Melatonin taken in the biological afternoon advances the clock, so for eastward trips it's timed to do that. For westward trips the shifting dose would fall in the biological morning, which is impractical, so it's offered only as an optional sleep aid. Its effect on the clock depends on the hour by your body clock, which the plan doesn't track closely, so no shift is counted on it.",
   },
   {
     title: 'What the prediction means',
@@ -304,6 +313,8 @@ export const LOOKUP = {
   looking: 'Looking up…',
   found: (from: string, to: string, dep: string, arr: string, length: string, stops: string[]) =>
     `${from} ${dep} to ${to} ${arr}, ${length}${stops.length ? `, via ${stops.join(', ')}` : ''}.`,
+  wrongStart: (from: string, expected: string) =>
+    `That flight leaves from ${from}, but the one before it lands at ${expected}.`,
   errors: {
     unavailable: "Lookup isn't set up on this site yet. Enter the flight by hand.",
     'bad-request': "That doesn't look like a flight number. Try the form UA 900.",
@@ -384,11 +395,16 @@ on the travel day:
     if wake - bed < 6.5h: bed = wake - 6.5h`,
     },
     {
-      title: '3. Sleep on the plane',
-      code: `tmin_near_flight = the Tmin closest to the middle of the flight
-body_night       = [tmin - 5h, tmin + 3h]
-overlap          = body_night ∩ flight, less 30 min at each end
-if overlap >= 2h: schedule sleep for the overlap, rounded to 30 min`,
+      title: '3. Sleep on the way',
+      code: `for each flight:
+    body_night = [tmin - 5h, tmin + 3h], for the Tmin closest to its middle
+    overlap    = body_night ∩ flight, less 30 min at each end
+    if overlap >= 2h: schedule sleep for the overlap, rounded to 30 min
+for each layover:
+    usable  = [landing + 1.5h, next departure - 2.5h]
+    overlap = body_night ∩ usable
+    if overlap >= 2h: extend it towards 6.5h within usable
+                      schedule sleep there if that gives at least 4h`,
     },
     {
       title: '4. First night at the destination',
@@ -426,7 +442,7 @@ advance: seek  = the 4 waking hours after prev Tmin
          avoid = [next Tmin - 8h, next Tmin]
 seek pieces outside sleep are kept; avoid pieces shorter than 45 min are dropped
 shown window edges are rounded to 15 min
-windows that cross take-off or landing are shown in parts
+windows that cross a take-off or landing are shown in parts
 achieved = Σ over seek pieces of (length / 4h) × quality
 quality  = 1.0 in daylight hours (07:00 to 19:00 local) or with a light box
            0.6 under room light
@@ -439,13 +455,23 @@ earned   = unmanaged_rate + bonus × achieved   after landing
     if S > 18h:
         nap length = clamp(S - 18h, 1.5h, 4h), raised to S - 24h up to 6h
         optional if S <= 20h, else required
-        window   = [wake + 1h, bed - 8h] minus seek-light windows
-        required naps also keep both awake halves <= 16h when possible
-        place, first fit: on the plane in an avoid-light window; on the plane at
-              Tmin + 8h to 12h; on the plane outside Tmin - 8h to - 5h; on the
-              plane; an avoid-light window; Tmin + 8h to 12h; anywhere
+        window   = [wake + 1h (required) or 4h (optional), bed - 8h]
+                   minus seek-light windows
+        a nap lies within one place: a flight, less 30 min at each end;
+              a layover, from landing + 45 min to departure - 1h;
+              the destination, from landing + 1.5h; home, to departure - 2.5h
+        required, first fit: on a plane in an avoid-light window; on a plane at
+              Tmin + 8h to 12h; on a plane outside Tmin - 8h to - 5h; on a
+              plane; on the ground, in the same order
+              both awake halves <= 16h when possible
+        optional, first fit: Tmin + 8h to 12h on a plane, then after landing;
+              on a plane at another time; after landing at another time;
+              before departure only if nothing else fits
+        a place must hold 3/4 of the nap, else the longest fit is taken
+              (a required nap on a direct flight takes what the plane has)
     caffeine fine from wake (or nap end) until bed - cutoff
         cutoff = 6h for regular users, 8h otherwise
+        before a nap on the ground: fine from wake until nap - 6h
     if stretch >= 18h: suggest a dose at wake or nap end, and on landing,
         never within 1h of the cutoff
 melatonin:

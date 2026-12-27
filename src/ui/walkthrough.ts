@@ -24,6 +24,7 @@ export function renderWalkthrough(opts: WalkthroughOptions): HTMLElement {
     homeAirport: undefined,
     destAirport: undefined,
     flight: { depart: '', arrive: '' },
+    connections: undefined,
   };
   const fields = createTripFields(start, () => {
     if (!fields.error.hidden) fields.check();

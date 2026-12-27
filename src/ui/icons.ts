@@ -10,6 +10,7 @@ import circleAlert from 'lucide-static/icons/circle-alert.svg?raw';
 import clock from 'lucide-static/icons/clock.svg?raw';
 import coffee from 'lucide-static/icons/coffee.svg?raw';
 import glasses from 'lucide-static/icons/glasses.svg?raw';
+import hourglass from 'lucide-static/icons/hourglass.svg?raw';
 import info from 'lucide-static/icons/info.svg?raw';
 import lamp from 'lucide-static/icons/lamp.svg?raw';
 import link from 'lucide-static/icons/link.svg?raw';
@@ -67,6 +68,7 @@ export const ICONS = {
   zoomOut: prepare(zoomOut),
   days: prepare(list),
   close: prepare(x),
+  hourglass: prepare(hourglass),
   info: prepare(info),
   alert: prepare(circleAlert),
   chevron: prepare(chevronDown, 'chevron'),

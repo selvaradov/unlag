@@ -1,37 +1,13 @@
 // The trip inputs as reusable controls, shared by the edit form and the walkthrough.
-import { DateTime } from 'luxon';
 import type { CaffeineHabit, PlanInput } from '../algorithm/types.ts';
 import { automaticTravelDayWake } from '../algorithm/generate.ts';
 import { planProblem } from '../algorithm/validate.ts';
 import { BEDTIME_RANGE, HABITUAL_SLEEP_HOURS, TIME_STEP_MINUTES, TRAVEL_WAKE_RANGE } from '../config.ts';
-import { FORM, LOOKUP } from '../copy.ts';
+import { FORM } from '../copy.ts';
 import type { Airport } from '../data/airports.ts';
-import { FlightLookupError, lookupFlight } from '../data/flights.ts';
-import { renderAirportPicker } from './airportPicker.ts';
-import { duration } from './format.ts';
-import { ICONS, type IconName } from './icons.ts';
-
-// A labelled control. A control made of several inputs gets a div rather than a label, which can only point at one.
-export function field(
-  label: string,
-  iconName: IconName,
-  control: HTMLElement,
-  opts: { cls?: string; hint?: string; composite?: boolean } = {},
-): HTMLElement {
-  const l = document.createElement(opts.composite ? 'div' : 'label');
-  l.className = `field ${opts.cls ?? ''}`.trim();
-  const span = document.createElement('span');
-  span.className = 'field-label';
-  span.innerHTML = `${ICONS[iconName]}${label}`;
-  l.append(span, control);
-  if (opts.hint) {
-    const hint = document.createElement('small');
-    hint.className = 'hint';
-    hint.textContent = opts.hint;
-    l.appendChild(hint);
-  }
-  return l;
-}
+import { field, text } from './controls.ts';
+import { createFlightFields } from './flightFields.ts';
+import { ICONS } from './icons.ts';
 
 const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fromMinutes = (m: number) => {
@@ -148,13 +124,6 @@ function timeControl(id: string, times: string[], value: string): TimeControl {
   };
 }
 
-function text(value: string, attrs: Record<string, string> = {}): HTMLInputElement {
-  const i = document.createElement('input');
-  i.value = value;
-  for (const [k, v] of Object.entries(attrs)) i.setAttribute(k, v);
-  return i;
-}
-
 // Checks the inputs make a plan that can be drawn. Returns a message or null.
 export function validate(input: PlanInput): string | null {
   const problem = planProblem(input);
@@ -162,6 +131,7 @@ export function validate(input: PlanInput): string | null {
   if (problem === 'sleep') return FORM.errors.sleepZero;
   if (problem === 'order') return FORM.errors.arrivalBeforeDeparture;
   if (problem === 'length') return FORM.errors.flightLength;
+  if (problem === 'connection') return FORM.errors.connectionOrder;
   return FORM.errors.arrivalBeforeDeparture;
 }
 
@@ -184,52 +154,10 @@ export interface TripFields {
 }
 
 export function createTripFields(input: PlanInput, onChange: () => void): TripFields {
-  let home: Airport | null = null;
-  let dest: Airport | null = null;
-
-  const homePicker = renderAirportPicker({
-    id: 'f-home',
-    initialText: input.homeAirport ?? '',
-    placeholder: FORM.airportPlaceholder,
-    onPick: (a) => {
-      home = a;
-      refreshTravelWake();
-      onChange();
-    },
+  const flights = createFlightFields(input, () => {
+    refreshTravelWake();
+    onChange();
   });
-  const destPicker = renderAirportPicker({
-    id: 'f-dest',
-    initialText: input.destAirport ?? '',
-    placeholder: FORM.airportPlaceholder,
-    onPick: (a) => {
-      dest = a;
-      refreshTravelWake();
-      onChange();
-    },
-  });
-  const depart = text(input.flight.depart, { type: 'datetime-local', id: 'f-depart' });
-  const arrive = text(input.flight.arrive, { type: 'datetime-local', id: 'f-arrive' });
-  // Moving the departure moves the arrival with it, so the flight keeps its length.
-  let lastDepart = input.flight.depart;
-  depart.addEventListener('change', () => {
-    const before = DateTime.fromISO(lastDepart, { zone: home?.tz ?? input.homeZone });
-    const after = DateTime.fromISO(depart.value, { zone: home?.tz ?? input.homeZone });
-    const arr = DateTime.fromISO(arrive.value, { zone: dest?.tz ?? input.destZone });
-    if (before.isValid && after.isValid && arr.isValid) {
-      arrive.value = arr.plus({ milliseconds: after.toMillis() - before.toMillis() }).toFormat("yyyy-MM-dd'T'HH:mm");
-    }
-    lastDepart = depart.value;
-  });
-  // Airports and times together, from a lookup or a preset.
-  const setFlight = (from: Airport, to: Airport, dep: string, arr: string) => {
-    home = from;
-    dest = to;
-    homePicker.querySelector('input')!.value = `${from.code} · ${from.city}`;
-    destPicker.querySelector('input')!.value = `${to.code} · ${to.city}`;
-    depart.value = dep;
-    lastDepart = dep;
-    arrive.value = arr;
-  };
   const bed = timeControl(
     'f-bed',
     timeOptions(BEDTIME_RANGE.from, BEDTIME_RANGE.to, input.habitualBed),
@@ -270,15 +198,12 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
   lightBox.checked = input.lightBox;
 
   const read = (): PlanInput | null => {
-    if (!depart.value || !arrive.value) return null;
+    const journey = flights.read();
+    if (!journey) return null;
     return {
-      homeZone: home?.tz ?? input.homeZone,
-      destZone: dest?.tz ?? input.destZone,
-      homeAirport: home?.code ?? input.homeAirport,
-      destAirport: dest?.code ?? input.destAirport,
+      ...journey,
       habitualBed: bed.value(),
       habitualWake: wake.value(),
-      flight: { depart: depart.value, arrive: arrive.value },
       travelDayWake: autoWake.checked ? undefined : travelWake.value(),
       preflightDays: Math.max(0, Math.min(3, Number(pre.value) || 0)),
       postDays: Math.max(1, Math.min(10, Number(post.value) || 1)),
@@ -310,82 +235,19 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
   });
   bed.onChange(refreshTravelWake);
   wake.onChange(refreshTravelWake);
-  for (const el of [depart, arrive, pre]) el.addEventListener('change', refreshTravelWake);
+  pre.addEventListener('change', refreshTravelWake);
+  flights.onTimesChange(refreshTravelWake);
   refreshTravelWake();
-
-  // Flight number lookup fills the airports and times in.
-  const lookup = document.createElement('div');
-  lookup.className = 'lookup';
-  const number = text('', {
-    type: 'text',
-    id: 'f-flight',
-    placeholder: LOOKUP.placeholder,
-    autocomplete: 'off',
-    spellcheck: 'false',
-  });
-  const date = text((input.flight.depart.slice(0, 10) || DateTime.now().toISODate()) ?? '', {
-    type: 'date',
-    id: 'f-flight-date',
-  });
-  const go = document.createElement('button');
-  go.type = 'button';
-  go.className = 'icon-button';
-  go.innerHTML = `${ICONS.planeTakeoff}<span>${LOOKUP.button}</span>`;
-  const status = document.createElement('p');
-  status.className = 'lookup-status';
-  status.hidden = true;
-  const row = document.createElement('div');
-  row.className = 'lookup-row';
-  row.append(field(LOOKUP.label, 'plane', number), field(LOOKUP.date, 'calendar', date), go);
-  lookup.append(row, status);
-  const say = (msg: string, kind: 'ok' | 'error' | 'busy') => {
-    status.hidden = false;
-    status.className = `lookup-status ${kind}`;
-    status.textContent = msg;
-  };
-  go.addEventListener('click', async () => {
-    say(LOOKUP.looking, 'busy');
-    go.disabled = true;
-    try {
-      const r = await lookupFlight(number.value, date.value);
-      setFlight(r.from, r.to, r.depart, r.arrive);
-      const dep = DateTime.fromISO(r.depart, { zone: r.from.tz });
-      const arr = DateTime.fromISO(r.arrive, { zone: r.to.tz });
-      say(
-        LOOKUP.found(
-          r.from.code,
-          r.to.code,
-          dep.toFormat('HH:mm'),
-          arr.toFormat('HH:mm'),
-          duration(arr.toMillis() - dep.toMillis()),
-          r.stops,
-        ),
-        'ok',
-      );
-      refreshTravelWake();
-      onChange();
-    } catch (err) {
-      const code = err instanceof FlightLookupError ? err.code : 'failed';
-      say(LOOKUP.errors[code] ?? LOOKUP.errors.failed, 'error');
-    } finally {
-      go.disabled = false;
-    }
-  });
-  number.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') {
-      ev.preventDefault();
-      go.click();
-    }
-  });
 
   const error = document.createElement('p');
   error.className = 'form-error';
   error.hidden = true;
 
-  const hasAirports = () => Boolean((home ?? input.homeAirport) && (dest ?? input.destAirport));
   const check = (): PlanInput | null => {
     const next = read();
-    const message = !hasAirports() ? FORM.errors.airport : next ? validate(next) : null;
+    let message = next ? validate(next) : null;
+    if (!flights.hasAirports()) message = FORM.errors.airport;
+    else if (flights.connectionIncomplete()) message = FORM.errors.connectionIncomplete;
     error.hidden = message === null;
     error.innerHTML = message ? `${ICONS.alert}<span>${message}</span>` : '';
     return next && message === null ? next : null;
@@ -402,13 +264,8 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
   checks.append(melLabel, boxLabel);
 
   return {
-    lookup,
-    flight: [
-      field(FORM.homeAirport, 'planeTakeoff', homePicker),
-      field(FORM.destAirport, 'planeLanding', destPicker),
-      field(FORM.depart, 'clock', depart, { cls: 'wide-field' }),
-      field(FORM.arrive, 'clock', arrive, { cls: 'wide-field' }),
-    ],
+    lookup: flights.lookup,
+    flight: flights.fields,
     sleep: [
       field(FORM.bed, 'bed', bed.root, { composite: true }),
       field(FORM.wake, 'clock', wake.root, { composite: true }),
@@ -423,7 +280,7 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
     error,
     read,
     check,
-    hasAirports,
-    setFlight,
+    hasAirports: flights.hasAirports,
+    setFlight: flights.setFlight,
   };
 }

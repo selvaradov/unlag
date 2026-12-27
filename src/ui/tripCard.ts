@@ -5,7 +5,7 @@ import { CODE, COPY_LINK, CREDIT, DOWNLOAD_ICS, FOOTER, HEADER, LINK_COPIED, SUM
 import { airportsNow, findAirport } from '../data/airports.ts';
 import { renderForm } from './form.ts';
 import { renderNotify } from './notify.ts';
-import { clock, dayLabel, duration, shortDay, zoneAbbr } from './format.ts';
+import { clock, dayLabel, duration, placeName, shortDay, zoneAbbr } from './format.ts';
 import { ICONS } from './icons.ts';
 import { toICS } from './ics.ts';
 import { PlanCodeError, createCode, issuedCode } from './planCode.ts';
@@ -131,7 +131,8 @@ export function renderTripCard(plan: Plan, input: PlanInput, opts: TripCardOptio
   if (input.homeAirport && input.destAirport) {
     const codes = document.createElement('p');
     codes.className = 'codes';
-    codes.textContent = `${input.homeAirport} to ${input.destAirport}`;
+    const via = (input.connections ?? []).flatMap((c) => c.airport ?? []);
+    codes.textContent = SUMMARY.codes(input.homeAirport, input.destAirport, via);
     card.appendChild(codes);
   }
 
@@ -142,15 +143,22 @@ export function renderTripCard(plan: Plan, input: PlanInput, opts: TripCardOptio
     li.innerHTML = `${iconHtml}<span>${text}</span>`;
     facts.appendChild(li);
   };
-  fact(
-    ICONS.plane,
-    SUMMARY.flight(
-      shortDay(plan, plan.depart),
-      `${clock(plan, plan.depart)} ${zoneAbbr(plan, plan.depart)}`,
-      `${clock(plan, plan.arrive)} ${zoneAbbr(plan, plan.arrive)}`,
-      duration(plan.arrive - plan.depart),
-    ),
-  );
+  plan.legs.forEach((leg, i) => {
+    const previous = plan.legs[i - 1];
+    if (previous) {
+      const place = placeName(previous.toAirport, previous.toZone);
+      fact(ICONS.hourglass, SUMMARY.layover(place, duration(leg.start - previous.end)));
+    }
+    fact(
+      ICONS.plane,
+      SUMMARY.flight(
+        shortDay(plan, leg.start),
+        `${clock(plan, leg.start)} ${zoneAbbr(plan, leg.start)}`,
+        `${clock(plan, leg.end)} ${zoneAbbr(plan, leg.end)}`,
+        duration(leg.end - leg.start),
+      ),
+    );
+  });
   fact(ICONS.clock, SUMMARY.shift(plan.totalShiftHours, plan.direction));
   fact(ICONS.bed, SUMMARY.sleep(input.habitualBed, input.habitualWake));
   fact(ICONS.check, plan.adaptedAt ? SUMMARY.adapted(dayLabel(plan, plan.adaptedAt)) : SUMMARY.notAdapted);

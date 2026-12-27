@@ -18,7 +18,7 @@ import {
   yOf,
   type FeedItem,
 } from './ui/feed.ts';
-import { dayLabel, zoneAbbr, zoneAt } from './ui/format.ts';
+import { dayLabel, otherZoneAt, zoneAbbr, zoneAt } from './ui/format.ts';
 import { renderHeadline } from './ui/headline.ts';
 import { ICONS } from './ui/icons.ts';
 import { defaultInput, hasPlanInUrl, readInput, rememberPlan, rememberedPlan, writeInput } from './ui/state.ts';
@@ -413,15 +413,15 @@ function updateInView(): void {
   }
 }
 
-// The tags switch when the landing break scrolls past the top of the feed's sticky chrome.
+// The tags switch when a landing scrolls past the top of the feed's sticky chrome.
 function updateZoneTags(): void {
-  const breakY = feedTop() + yOf(plan, plan.arrive, pxPerHour) - window.scrollY;
   const chrome = MEDIUM.matches
     ? (document.querySelector<HTMLElement>('.toolbar')?.getBoundingClientRect().bottom ?? 0)
     : topBarHeight();
-  const t = breakY <= chrome ? plan.arrive : plan.arrive - 1;
+  const passed = plan.legs.filter((leg) => feedTop() + yOf(plan, leg.end, pxPerHour) - window.scrollY <= chrome);
+  const t = passed.length ? passed[passed.length - 1].end : plan.depart;
   const zone = zoneAt(plan, t);
-  const other = zone === plan.input.homeZone ? plan.input.destZone : plan.input.homeZone;
+  const other = otherZoneAt(plan, t);
   const left = document.querySelector('.zone-left');
   const right = document.querySelector<HTMLElement>('.zone-right');
   if (left) left.textContent = zoneAbbr(plan, t, zone);

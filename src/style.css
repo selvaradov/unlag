@@ -425,10 +425,6 @@ h3 {
   color: var(--caffeine);
 }
 
-.look-caffeineDose {
-  color: var(--caffeine);
-}
-
 .look-melatonin .dot {
   fill: var(--melatonin);
   stroke: var(--melatonin);
@@ -1511,6 +1507,33 @@ html:has(dialog.sheet[open]) {
 .trip-form .lookup {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--rule);
+}
+
+/* Connecting flights */
+
+.connections {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.connection {
+  justify-self: stretch;
+  padding: 10px 12px 2px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.connection-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.connection-head h3 {
+  margin: 0;
+  font-size: 0.9rem;
 }
 
 /* Panel head and New trip */
