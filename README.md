@@ -126,6 +126,26 @@ dollars (default 4.5). When any guard cannot be read the lookup is refused.
 netlify env:set AEROAPI_KEY <key>
 ```
 
+## Connector for Claude
+
+`netlify/functions/mcp.mts` serves an MCP server (the protocol Claude uses to
+call tools) at `/mcp`, so Claude can read a trip from someone's calendar and
+make the plan. Its one tool, `create_plan` in `netlify/lib/connector.ts`, takes
+flights by airport code and local time with the usual sleep, and returns the link
+and the schedule. Zones come from the airport list. A bad trip gets an error that
+names the flight. There is no sign-in, nothing is stored and flight lookups are
+not used. Netlify limits it to 120 requests a minute per address, which many
+people share because Claude calls from Anthropic's servers.
+
+In Claude, open Customize, then Connectors, and add a custom connector with the
+address `https://unlag.selvaradov.net/mcp` and no sign-in. To try it locally:
+
+```
+netlify dev
+pnpm dlx @modelcontextprotocol/inspector --cli http://localhost:8888/mcp \
+  --transport http --method tools/list
+```
+
 ## Notifications
 
 Notify me subscribes the device to Web Push for the plan shown. The

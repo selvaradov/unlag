@@ -24,8 +24,8 @@ export function isClock(t: unknown): t is string {
   return typeof t === 'string' && TIME.test(t);
 }
 
-function isLocal(t: string): boolean {
-  return LOCAL.test(t) && DateTime.fromISO(t).isValid;
+export function isLocal(t: unknown): t is string {
+  return typeof t === 'string' && LOCAL.test(t) && DateTime.fromISO(t).isValid;
 }
 
 export function clampDays(n: unknown, range: { min: number; max: number }, fallback: number): number {

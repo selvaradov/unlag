@@ -121,10 +121,13 @@ export const BEDTIME_RANGE = { from: '19:00', to: '03:00' };
 export const HABITUAL_SLEEP_HOURS = { min: 5, max: 11 };
 export const TRAVEL_WAKE_RANGE = { from: '02:00', to: '12:00' };
 
-// Default inputs shown when the page has no query string.
+// Largest request the connector for Claude reads. A trip of four flights is well under a tenth of it.
+export const CONNECTOR_LIMITS = { requestBytes: 32_768 };
+
 // Plan codes: letters and digits without look alikes, shown in two groups of three.
 export const PLAN_CODE = { alphabet: 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', length: 6 } as const;
 
+// Default inputs shown when the page has no query string.
 export const DEFAULT_INPUT = {
   homeZone: 'Europe/London',
   destZone: 'America/Los_Angeles',

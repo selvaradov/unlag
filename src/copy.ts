@@ -361,6 +361,73 @@ export const LINK = {
   },
 };
 
+// Shown on the method page.
+export const CONNECTOR_NOTE = {
+  title: 'Use it from Claude',
+  text: 'Claude can make a plan from the flights in your calendar or email. In Claude, open Customize, then Connectors, add a custom connector with the address below and choose no sign-in. Then ask for a jet lag plan for your trip. Unlag is sent the flights, your usual sleep and any options, and keeps none of it.',
+  path: '/mcp',
+};
+
+// Everything the connector says to Claude, which reads it to decide when and how to make a plan.
+export const CONNECTOR = {
+  instructions:
+    'Unlag makes jet lag plans, saying when to sleep, nap, get or avoid bright light, and have caffeine or melatonin around a flight. Use create_plan when someone has a trip across time zones.',
+  toolTitle: 'Make a jet lag plan',
+  toolDescription: `Makes a jet lag plan for a one way journey and returns a link to it with the full schedule. It only calculates, and stores nothing.
+
+Flights often come from the person's calendar or booking emails. Use the airport codes, and the local time printed for each airport. A calendar event can be stored in another time zone, so convert its start to the departure airport's local time and its end to the arrival airport's.
+Include every connecting flight, in order. An outbound and a return are separate journeys, so call this once for each. For the return, the usual sleep times are on the clock of the place they are leaving, normally the same times.
+Ask for their usual bedtime and wake time if you do not know them. Do not guess. Mention the other options only if they matter.
+Check the journey in the result, with the length of each flight and layover, against what you were given.
+In your reply give the link and the few instructions that matter most, not the whole schedule. Only add the schedule to a calendar if they ask.`,
+  fields: {
+    flights: 'The flights of a one way journey in order, each leaving from where the last one landed.',
+    from: 'Departure airport, three letter IATA code such as LHR.',
+    to: 'Arrival airport, three letter IATA code such as OAX.',
+    depart: 'Scheduled departure in local time at the departure airport, as YYYY-MM-DDTHH:MM with no offset.',
+    arrive: 'Scheduled arrival in local time at the arrival airport, as YYYY-MM-DDTHH:MM with no offset.',
+    bed: 'Usual bedtime at home, 24 hour HH:MM. Ask if not known.',
+    wake: 'Usual wake time at home, 24 hour HH:MM. Ask if not known.',
+    travelDayWake: 'Wake time on the day of the first flight, HH:MM. Leave out to let the plan choose.',
+    daysBefore: 'Days to start shifting before the flight, 0 to 3. Default 3.',
+    daysAfter: 'Days to cover after arrival, 1 to 10. Default 5.',
+    caffeine: 'none if they do not usually have caffeine, regular if they do, off to leave caffeine out. Default none.',
+    melatonin: 'Whether they can take melatonin. Default true.',
+    lightBox: 'Whether they have a light box. Default false.',
+    rest: 'Hours from the final landing to somewhere they can nap, 0 to 12. Default 3.',
+  },
+  errors: {
+    clock: 'Use a 24 hour clock time such as 23:00.',
+    local: 'Use a real local date and time such as 2027-01-03T22:30, with no seconds or offset.',
+    airport: (flight: number, code: string) =>
+      `Flight ${flight}: ${code.slice(0, 20)} is not a known airport code. Use the three letter IATA code.`,
+    gap: (flight: number, from: string, landed: string) =>
+      `Flight ${flight} leaves from ${from}, but the flight before it lands at ${landed}. Add the missing flight or correct the airport.`,
+    roundTrip: 'The journey ends where it began. Make one plan for the outbound flights and another for the return.',
+    order: (flight: number) =>
+      `Flight ${flight} lands before it takes off. Check that each time is local to its own airport, and the dates.`,
+    overlap: (flight: number, airport: string) =>
+      `Flight ${flight} leaves ${airport} before the flight ahead of it lands. Check the dates and that both times are local to ${airport}.`,
+    sleep: 'The usual bedtime and wake time are the same.',
+    length: (hours: number) =>
+      `The journey is longer than ${hours} hours. Check the dates. If there is a stay of a night or more on the way, plan each part separately.`,
+    past: 'This trip is already over. Check the year.',
+    other: (problem: string) => `The trip cannot be planned (${problem}).`,
+  },
+  flight: (from: string, to: string, depart: string, arrive: string, length: string) =>
+    `${from} to ${to}, leaves ${depart}, lands ${arrive}, both local. ${length} in the air.`,
+  layover: (airport: string, length: string) => `${length} layover at ${airport}.`,
+  journey: 'Journey as understood',
+  summary: (plan: { link: string; shift_hours: number; direction: string; adapted_by: string | null }) => {
+    const shift = plan.shift_hours
+      ? `The body clock moves ${plan.shift_hours} h ${plan.direction}. ${
+          plan.adapted_by ? `Predicted adapted by ${plan.adapted_by}.` : 'Not fully adapted in the days covered.'
+        }`
+      : 'The clocks are the same at both ends, so there is no jet lag to plan for.';
+    return `Plan: ${plan.link}\n${shift} Times are local to where the traveller is.`;
+  },
+};
+
 export const NOTIFY = {
   off: 'Notify me',
   on: 'Notifications on',

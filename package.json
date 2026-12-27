@@ -37,8 +37,10 @@
     "workbox-window": "^7.4.1"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@netlify/blobs": "^11.0.3",
     "luxon": "^3.7.2",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "zod": "^4.6.7"
   }
 }
