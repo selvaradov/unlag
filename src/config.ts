@@ -47,6 +47,8 @@ export const REQUIRED_NAP_WAKE_HOURS = 20;
 // when the hours awake across the whole stretch would otherwise exceed MAX_TOTAL_WAKE_HOURS.
 export const NAP_TARGET_WAKE_HOURS = 18;
 export const NAP_LENGTH_HOURS = { min: 1.5, max: 4, ceiling: 6 };
+// Longest nap off the plane, short so that it does not spoil the coming night.
+export const GROUND_NAP_MAX_HOURS = { required: 1.5, optional: 0.5 };
 export const MAX_TOTAL_WAKE_HOURS = 24;
 // A required nap tries to keep the time awake on either side of it within this.
 export const MAX_WAKE_AROUND_NAP_HOURS = 16;
@@ -137,4 +139,5 @@ export const DEFAULT_INPUT = {
   caffeine: 'none',
   melatonin: true,
   lightBox: false,
+  napAfterLandingHours: 3,
 } as const;

@@ -164,7 +164,7 @@ function roundInterval(i: Interval, minutes: number): Interval {
   return { start: roundTo(i.start, minutes), end: roundTo(i.end, minutes) };
 }
 
-// Hours of nap for a waking stretch. The nap grows with the stretch, and grows further when the hours
+// Hours of nap on board for a waking stretch. The nap grows with the stretch, and grows further when the hours
 // awake across the whole stretch would otherwise be too many.
 export function napHours(awake: number): number {
   const { min, max, ceiling } = cfg.NAP_LENGTH_HOURS;
@@ -182,7 +182,7 @@ interface NapPlaces {
   destination: Interval[];
 }
 
-function napPlaces(legs: Leg[]): NapPlaces {
+function napPlaces(legs: Leg[], afterLandingHours: number): NapPlaces {
   const { layoverAfterLanding, layoverBeforeDeparture } = cfg.NAP_CLEAR_OF_FLIGHT_HOURS;
   return {
     home: [{ start: -Infinity, end: legs[0].start - cfg.LAYOVER_BED_TO_DEPARTURE_HOURS * HOUR }],
@@ -191,7 +191,7 @@ function napPlaces(legs: Leg[]): NapPlaces {
       start: stop.start + layoverAfterLanding * HOUR,
       end: stop.end - layoverBeforeDeparture * HOUR,
     })),
-    destination: [{ start: legs[legs.length - 1].end + cfg.LANDING_TO_BED_HOURS * HOUR, end: Infinity }],
+    destination: [{ start: legs[legs.length - 1].end + afterLandingHours * HOUR, end: Infinity }],
   };
 }
 
@@ -199,8 +199,6 @@ interface NapSetting {
   wake: number;
   bed: number;
   required: boolean;
-  // Share of the wanted length a place must hold to be taken in order of preference.
-  minShare: number;
   places: NapPlaces;
   seek: Interval[];
   avoid: Interval[];
@@ -208,26 +206,30 @@ interface NapSetting {
 }
 
 interface NapPreference {
+  // Hours of nap wanted in these places.
+  length: number;
   within: Interval[];
   startIn: Interval[];
 }
 
-// Where a nap of the given length goes. It stays clear of waking, eight hours before bed and seek light
+// Where the nap goes, as long as the given hours on a plane and shorter on the ground. It stays clear of waking, eight hours before bed and seek light
 // windows. A required nap tries to keep the time awake on either side of it bounded, and takes a plane over
 // the ground. An optional nap is only worth taking when sleep comes easily, so the easy hours of the body
 // clock come first, on the plane or after landing.
-function placeNap(length: number, n: NapSetting): Interval | null {
-  const L = length * HOUR;
-  const earliest = cfg.NAP_EARLIEST_HOURS_AFTER_WAKE[n.required ? 'required' : 'optional'];
+function placeNap(onPlane: number, n: NapSetting): Interval | null {
+  const kind = n.required ? 'required' : 'optional';
+  const onGround = Math.min(onPlane, cfg.GROUND_NAP_MAX_HOURS[kind]);
+  const earliest = cfg.NAP_EARLIEST_HOURS_AFTER_WAKE[kind];
   const allowed: Interval = {
     start: n.wake + earliest * HOUR,
     end: n.bed - cfg.NAP_MIN_HOURS_BEFORE_BED * HOUR,
   };
   const free = subtract(allowed, n.seek);
   const around = cfg.MAX_WAKE_AROUND_NAP_HOURS * HOUR;
-  const bounded = free
-    .map((f) => intersect(f, { start: n.bed - around - L, end: n.wake + around + L }))
-    .filter((f): f is Interval => f !== null && f.end - f.start >= L);
+  const bounded = (length: number) =>
+    free
+      .map((f) => intersect(f, { start: n.bed - around - length * HOUR, end: n.wake + around + length * HOUR }))
+      .filter((f): f is Interval => f !== null && hours(f) >= length);
   const easy = n.tmins.map((t) => ({
     start: t + cfg.EASY_SLEEP_HOURS_AFTER_TMIN.start * HOUR,
     end: t + cfg.EASY_SLEEP_HOURS_AFTER_TMIN.end * HOUR,
@@ -239,46 +241,54 @@ function placeNap(length: number, n: NapSetting): Interval | null {
   const anyTime = [{ start: -Infinity, end: Infinity }];
   const notHard = subtract({ start: n.wake, end: n.bed }, hardToSleep);
   const { home, planes, layovers: stops, destination } = n.places;
+  const aboard = (startIn: Interval[]) => ({ length: onPlane, within: planes, startIn });
+  const ashore = (within: Interval[]) => (startIn: Interval[]) => ({ length: onGround, within, startIn });
   const preferences: NapPreference[] = n.required
     ? [
-        { within: planes, startIn: n.avoid },
-        { within: planes, startIn: easy },
-        { within: planes, startIn: notHard },
-        { within: planes, startIn: anyTime },
-        ...[n.avoid, easy, anyTime].map((startIn) => ({ within: [...stops, ...destination, ...home], startIn })),
+        ...[n.avoid, easy, notHard, anyTime].map(aboard),
+        ...[n.avoid, easy, anyTime].map(ashore([...stops, ...destination, ...home])),
       ]
     : [
-        { within: planes, startIn: easy },
-        { within: [...destination, ...stops], startIn: easy },
-        { within: planes, startIn: n.avoid },
-        { within: planes, startIn: notHard },
-        { within: planes, startIn: anyTime },
-        { within: [...destination, ...stops], startIn: anyTime },
+        aboard(easy),
+        ashore([...destination, ...stops])(easy),
+        ...[n.avoid, notHard, anyTime].map(aboard),
+        ashore([...destination, ...stops])(anyTime),
       ];
-  const beforeLeaving = [easy, anyTime].map((startIn) => ({ within: home, startIn }));
+  const beforeLeaving = [easy, anyTime].map(ashore(home));
+  const everywhere = () => free;
   const inOrder = [
-    ...(n.required ? napCandidates(preferences, bounded, L) : []),
-    ...napCandidates(preferences, free, L),
+    ...(n.required ? napCandidates(preferences, bounded) : []),
+    ...napCandidates(preferences, everywhere),
   ];
-  const candidates = inOrder.length || n.required ? inOrder : napCandidates(beforeLeaving, free, L);
-  // The first place that holds enough of the nap, else whichever holds the longest.
-  const longest = candidates.reduce<Interval | null>((best, c) => (best && hours(best) >= hours(c) ? best : c), null);
-  return candidates.find((c) => c.end - c.start >= L * n.minShare) ?? longest;
+  const candidates = inOrder.length || n.required ? inOrder : napCandidates(beforeLeaving, everywhere);
+  // The first place that holds enough of its nap, else whichever holds the longest. A required nap is
+  // never swapped for a shorter one on the ground.
+  const longest = candidates.reduce<NapCandidate | null>(
+    (best, c) => (best && hours(best) >= hours(c) ? best : c),
+    null,
+  );
+  const enough = candidates.find((c) => hours(c) >= c.wanted * cfg.NAP_MIN_SHARE);
+  const chosen = enough && (!n.required || enough.wanted === onPlane || enough === longest) ? enough : longest;
+  return chosen && { start: chosen.start, end: chosen.end };
 }
 
-// Every nap the preferences allow in the given stretches, best first.
-function napCandidates(preferences: NapPreference[], stretches: Interval[], L: number): Interval[] {
-  const out: Interval[] = [];
+interface NapCandidate extends Interval {
+  wanted: number;
+}
+
+// Every nap the preferences allow in the stretches free for its length, best first.
+function napCandidates(preferences: NapPreference[], stretchesFor: (length: number) => Interval[]): NapCandidate[] {
+  const out: NapCandidate[] = [];
   for (const pref of preferences) {
     for (const place of pref.within) {
-      for (const stretch of stretches) {
+      for (const stretch of stretchesFor(pref.length)) {
         const container = intersect(stretch, place);
         if (!container) continue;
         for (const p of pref.startIn) {
           const slot = intersect(container, p);
           if (!slot || slot.end - slot.start < 30 * MINUTE) continue;
-          const nap = fit(slot.start, L, container);
-          if (nap) out.push(nap);
+          const nap = fit(slot.start, pref.length * HOUR, container);
+          if (nap) out.push({ ...nap, wanted: pref.length });
         }
       }
     }
@@ -460,7 +470,7 @@ export function generatePlan(input: PlanInput): Plan {
   const darks = events.filter((e) => e.kind === 'dark');
   const lights = events.filter((e) => e.kind === 'light');
   const cutoffHours = input.caffeine === 'off' ? null : cfg.CAFFEINE_CUTOFF_HOURS[input.caffeine];
-  const places = napPlaces(legs);
+  const places = napPlaces(legs, input.napAfterLandingHours);
   let destNightIndex = 0;
   for (let i = 0; i < sleeps.length - 1; i++) {
     const wake = sleeps[i].end;
@@ -473,8 +483,6 @@ export function generatePlan(input: PlanInput): Plan {
         wake,
         bed,
         required,
-        // A required nap on a direct flight takes whatever room the plane has.
-        minShare: required && legs.length === 1 ? 0 : cfg.NAP_MIN_SHARE,
         places,
         seek: lights,
         avoid: darks,

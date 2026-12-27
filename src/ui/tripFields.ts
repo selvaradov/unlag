@@ -1,8 +1,8 @@
 // The trip inputs as reusable controls, shared by the edit form and the walkthrough.
 import type { CaffeineHabit, PlanInput } from '../algorithm/types.ts';
 import { automaticTravelDayWake } from '../algorithm/generate.ts';
-import { planProblem } from '../algorithm/validate.ts';
-import { BEDTIME_RANGE, HABITUAL_SLEEP_HOURS, TIME_STEP_MINUTES, TRAVEL_WAKE_RANGE } from '../config.ts';
+import { LIMITS, clampTo, planProblem } from '../algorithm/validate.ts';
+import { BEDTIME_RANGE, DEFAULT_INPUT, HABITUAL_SLEEP_HOURS, TIME_STEP_MINUTES, TRAVEL_WAKE_RANGE } from '../config.ts';
 import { FORM } from '../copy.ts';
 import type { Airport } from '../data/airports.ts';
 import { field, text } from './controls.ts';
@@ -183,6 +183,14 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
   travelRow.append(travelWake.root, autoLabel);
   const pre = text(String(input.preflightDays), { type: 'number', min: '0', max: '3', id: 'f-pre' });
   const post = text(String(input.postDays), { type: 'number', min: '1', max: '10', id: 'f-post' });
+  const { min: restMin, max: restMax } = LIMITS.napAfterLandingHours;
+  const rest = text(String(input.napAfterLandingHours), {
+    type: 'number',
+    min: String(restMin),
+    max: String(restMax),
+    step: '0.5',
+    id: 'f-rest',
+  });
   const caffeine = document.createElement('select');
   caffeine.id = 'f-caffeine';
   for (const [value, label] of Object.entries(FORM.caffeineOptions)) {
@@ -210,6 +218,11 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
       caffeine: caffeine.value as CaffeineHabit,
       melatonin: melatonin.checked,
       lightBox: lightBox.checked,
+      napAfterLandingHours: clampTo(
+        rest.value || DEFAULT_INPUT.napAfterLandingHours,
+        LIMITS.napAfterLandingHours,
+        DEFAULT_INPUT.napAfterLandingHours,
+      ),
     };
   };
 
@@ -274,6 +287,7 @@ export function createTripFields(input: PlanInput, onChange: () => void): TripFi
     options: [
       field(FORM.preflightDays, 'days', pre, { hint: FORM.preflightHint }),
       field(FORM.postDays, 'days', post, { hint: FORM.postHint }),
+      field(FORM.napAfterLanding, 'hourglass', rest, { hint: FORM.napAfterLandingHint }),
       field(FORM.caffeine, 'cup', caffeine),
     ],
     checks,

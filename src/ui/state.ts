@@ -2,7 +2,7 @@
 // remembers the plan last shown, so the installed app reopens on it rather than at the start page.
 import { generatePlan } from '../algorithm/generate.ts';
 import type { CaffeineHabit, Connection, PlanInput } from '../algorithm/types.ts';
-import { LIMITS, clampDays, isClock, isZone, planProblem } from '../algorithm/validate.ts';
+import { LIMITS, clampDays, clampTo, isClock, isZone, planProblem } from '../algorithm/validate.ts';
 import { DEFAULT_INPUT, PLAN_CODE } from '../config.ts';
 
 const KEYS = {
@@ -21,6 +21,7 @@ const KEYS = {
   caffeine: 'caf',
   melatonin: 'mel',
   lightBox: 'box',
+  napAfterLandingHours: 'rest',
 } as const;
 
 const LAST_PLAN_KEY = 'unlag-last-plan';
@@ -69,6 +70,12 @@ function parseInput(q: URLSearchParams): PlanInput {
     caffeine: CAFFEINE_HABITS.includes(caffeine as CaffeineHabit) ? (caffeine as CaffeineHabit) : d.caffeine,
     melatonin: bool(KEYS.melatonin, d.melatonin),
     lightBox: bool(KEYS.lightBox, d.lightBox),
+    // An absent value means the default, where Number(null) would read as zero.
+    napAfterLandingHours: clampTo(
+      q.get(KEYS.napAfterLandingHours) || d.napAfterLandingHours,
+      LIMITS.napAfterLandingHours,
+      d.napAfterLandingHours,
+    ),
   };
 }
 
@@ -107,6 +114,7 @@ export function writeInput(input: PlanInput): string {
   q.set(KEYS.caffeine, input.caffeine);
   q.set(KEYS.melatonin, input.melatonin ? '1' : '0');
   q.set(KEYS.lightBox, input.lightBox ? '1' : '0');
+  q.set(KEYS.napAfterLandingHours, String(input.napAfterLandingHours));
   return `?${q.toString()}`;
 }
 
@@ -127,7 +135,8 @@ export function linkProblem(search: string): LinkProblem | null {
   if (bad([KEYS.habitualBed, KEYS.habitualWake, KEYS.travelDayWake], isClock)) return 'time';
   if (bad([KEYS.caffeine], oneOf(CAFFEINE_HABITS)) || bad([KEYS.melatonin, KEYS.lightBox], oneOf(['0', '1'])))
     return 'option';
-  if (bad([KEYS.preflightDays, KEYS.postDays], (v) => Number.isFinite(Number(v)))) return 'option';
+  if (bad([KEYS.preflightDays, KEYS.postDays, KEYS.napAfterLandingHours], (v) => Number.isFinite(Number(v))))
+    return 'option';
   if (bad([KEYS.connection], (v) => v.split(',').length === 4 && /^([A-Z0-9]{3})?,/.test(v))) return 'connection';
   switch (planProblem(parseInput(q))) {
     case null:

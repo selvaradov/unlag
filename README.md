@@ -36,9 +36,11 @@ Everything hangs off one point.
   night is never cut below 6.5 h. Landing in the evening or at night means bed
   90 minutes after landing; landing within a few hours of habitual wake counts
   as morning. Waking stretches over 18 h get a nap, optional to 20 h and
-  required beyond, sized from 90 minutes to 4 h with the day and up to 6 h when
-  the waking total would pass 24 h. A required nap goes on the plane where
-  possible. An optional one starts at least four hours after waking, in the
+  required beyond. On a plane it is sized from 90 minutes to 4 h with the day and
+  up to 6 h when the waking total would pass 24 h. Off the plane it is 30 minutes
+  if optional and at most 90 if required, and starts at least three hours after
+  the final landing, which the form can change. A required nap goes on the plane
+  where there is room. An optional one starts at least four hours after waking, in the
   body's early afternoon, on the plane or after landing. Both end eight hours
   before bed. Shown times round to 15 minutes for light and 30 for sleep.
 - **Caffeine** is a wakefulness tool with a cutoff before bed, six hours for

@@ -10,6 +10,7 @@ export const LIMITS = {
   // Longest journey the plan will draw, in hours.
   maxJourneyHours: 48,
   maxConnections: 3,
+  napAfterLandingHours: { min: 0, max: 12 },
 };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -28,9 +29,13 @@ function isLocal(t: string): boolean {
 }
 
 export function clampDays(n: unknown, range: { min: number; max: number }, fallback: number): number {
+  return Math.round(clampTo(n, range, fallback));
+}
+
+export function clampTo(n: unknown, range: { min: number; max: number }, fallback: number): number {
   const v = typeof n === 'number' ? n : Number(n);
   if (!Number.isFinite(v)) return fallback;
-  return Math.min(range.max, Math.max(range.min, Math.round(v)));
+  return Math.min(range.max, Math.max(range.min, v));
 }
 
 // Why an input cannot be planned, or null when it can.
@@ -52,5 +57,7 @@ export function planProblem(input: PlanInput): string | null {
   if (journeyHours(legs) > LIMITS.maxJourneyHours) return 'length';
   if (input.preflightDays < LIMITS.preflightDays.min || input.preflightDays > LIMITS.preflightDays.max) return 'days';
   if (input.postDays < LIMITS.postDays.min || input.postDays > LIMITS.postDays.max) return 'days';
+  const { min, max } = LIMITS.napAfterLandingHours;
+  if (!(input.napAfterLandingHours >= min && input.napAfterLandingHours <= max)) return 'rest';
   return null;
 }

@@ -32,7 +32,7 @@ describe('London to Oaxaca via Mexico City', () => {
   it('sleeps on the first flight and offers the nap in Oaxaca', () => {
     expect(shown(plan, 'sleep')).toContain('Mon 01:00 to Mon 09:00');
     const nap = plan.events.find((e) => e.kind === 'nap')!;
-    expect(shown(plan, 'nap')).toEqual(['Mon 12:30 to Mon 14:30']);
+    expect(shown(plan, 'nap')).toEqual(['Mon 14:00 to Mon 14:30']);
     expect(nap.optional).toBe(true);
     expect(nap.note).toBeUndefined();
   });
@@ -91,7 +91,14 @@ describe('optional naps', () => {
       flight: { depart: '2027-02-10T23:00', arrive: '2027-02-11T05:00' },
       connections: undefined,
     });
-    expect(shown(plan, 'nap')).toEqual(['Thu 08:30 to Thu 10:30']);
+    expect(shown(plan, 'nap')).toEqual(['Thu 08:30 to Thu 09:00']);
+  });
+
+  it('wait until there is somewhere to rest after landing', () => {
+    const naps = (napAfterLandingHours: number) => shown(generatePlan({ ...oaxaca, napAfterLandingHours }), 'nap');
+    expect(naps(1)).toEqual(['Mon 12:00 to Mon 12:30']);
+    // Too late to nap in Oaxaca, so it falls in the layover.
+    expect(naps(4)).toEqual(['Mon 07:00 to Mon 07:30']);
   });
 
   it('are not moved from the plane to before departure', () => {
@@ -102,6 +109,23 @@ describe('optional naps', () => {
       connections: undefined,
     });
     expect(plan.events.find((e) => e.kind === 'nap')!.note).toBe('onBoard');
+  });
+});
+
+describe('required naps', () => {
+  const direct = (destZone: string, depart: string, arrive: string) =>
+    generatePlan({ ...base, travelDayWake: undefined, destZone, flight: { depart, arrive } });
+
+  it('go after landing when the plane has too little room', () => {
+    const plan = direct('America/Los_Angeles', '2027-02-10T01:00', '2027-02-10T04:00');
+    expect(shown(plan, 'nap')).toEqual(['Wed 07:00 to Wed 08:30']);
+  });
+
+  it('take the full length on a plane that has room for it', () => {
+    const plan = direct('Asia/Kolkata', '2027-02-10T14:00', '2027-02-11T04:00');
+    const nap = plan.events.find((e) => e.kind === 'nap')!;
+    expect(nap.note).toBe('onBoard');
+    expect(nap.end - nap.start).toBe(6 * HOUR);
   });
 });
 

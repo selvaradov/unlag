@@ -54,7 +54,7 @@ describe('words during a layover', () => {
   it('gives the reason for the earlier caffeine cutoff', () => {
     const [push] = dueMessages(plan, first.end, second.start).filter((m) => m.key.startsWith('caffeine-'));
     expect(push.title).toBe('Last caffeine before your nap');
-    expect(push.body).toContain('by 06:30');
+    expect(push.body).toContain('by 08:00');
   });
 
   it('exports a calendar entry per flight', () => {

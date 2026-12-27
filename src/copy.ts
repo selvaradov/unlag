@@ -112,6 +112,8 @@ export const FORM = {
   caffeineOptions: { none: 'Not a regular user', regular: 'Regular user', off: 'Do not suggest' },
   melatonin: 'Melatonin available',
   lightBox: 'Light box available',
+  napAfterLanding: 'Hours from landing to somewhere to rest',
+  napAfterLandingHint: 'Covers immigration, bags and the way into town. No nap is planned before then.',
   errors: {
     arrivalBeforeDeparture: 'Arrival is before departure. Check the dates and the two local times.',
     sleepZero: 'Bedtime and wake time are the same.',
@@ -293,7 +295,7 @@ export const METHOD: { title: string; text: string }[] = [
   },
   {
     title: 'Sleep is protected',
-    text: 'Bedtime shifts by up to an hour a day before the flight, but a night is never cut below six and a half hours. A day over eighteen hours gets a nap, optional up to twenty hours and required beyond that. The nap grows with the day, from ninety minutes to four hours, and stretches to six when the waking total would otherwise pass twenty four hours. A required nap goes on the plane where possible. An optional one waits until at least four hours after you wake and aims for the early afternoon by your body clock, when sleep comes easily, on the plane or after landing. Neither falls within eight hours of the next bedtime. With a connection, sleep and naps stay within one flight or one stop, and a stop long enough for a night gets one. Landing in the small hours means bed on arrival; landing near your usual wake time means staying up until that evening.',
+    text: "Bedtime shifts by up to an hour a day before the flight, but a night is never cut below six and a half hours. A day over eighteen hours gets a nap, optional up to twenty hours and required beyond that. On a plane the nap grows with the day, from ninety minutes to four hours, and stretches to six when the waking total would otherwise pass twenty four hours. Off the plane it's short, thirty minutes when optional and ninety at most when required, since published advice is that long naps after landing spoil the coming night. No nap comes in the first three hours after landing, which the form lets you change. A required nap goes on the plane where there's room. The lengths are this site's own rules of thumb, as no published formula exists. An optional one waits until at least four hours after you wake and aims for the early afternoon by your body clock, when sleep comes easily, on the plane or after landing. Neither falls within eight hours of the next bedtime. With a connection, sleep and naps stay within one flight or one stop, and a stop long enough for a night gets one. Landing in the small hours means bed on arrival; landing near your usual wake time means staying up until that evening.",
   },
   {
     title: 'Caffeine and melatonin',
@@ -470,13 +472,14 @@ earned   = unmanaged_rate + bonus × achieved   after landing
       title: '7. Naps, caffeine, melatonin',
       code: `for each waking stretch S (wake to next bed):
     if S > 18h:
-        nap length = clamp(S - 18h, 1.5h, 4h), raised to S - 24h up to 6h
         optional if S <= 20h, else required
+        length on a plane = clamp(S - 18h, 1.5h, 4h), raised to S - 24h up to 6h
+        length elsewhere  = at most 30 min (optional) or 1.5h (required)
         window   = [wake + 1h (required) or 4h (optional), bed - 8h]
                    minus seek-light windows
         a nap lies within one place: a flight, less 30 min at each end;
               a layover, from landing + 45 min to departure - 1h;
-              the destination, from landing + 1.5h; home, to departure - 2.5h
+              the destination, from landing + 3h or the time given; home, to departure - 2.5h
         required, first fit: on a plane in an avoid-light window; on a plane at
               Tmin + 8h to 12h; on a plane outside Tmin - 8h to - 5h; on a
               plane; on the ground, in the same order
@@ -484,8 +487,8 @@ earned   = unmanaged_rate + bonus × achieved   after landing
         optional, first fit: Tmin + 8h to 12h on a plane, then after landing;
               on a plane at another time; after landing at another time;
               before departure only if nothing else fits
-        a place must hold 3/4 of the nap, else the longest fit is taken
-              (a required nap on a direct flight takes what the plane has)
+        a place must hold 3/4 of its nap, else the longest fit is taken
+              a required nap on a plane never gives way to a shorter one elsewhere
     caffeine fine from wake (or nap end) until bed - cutoff
         cutoff = 6h for regular users, 8h otherwise
         before a nap on the ground: fine from wake until nap - 6h

@@ -56,6 +56,9 @@ describe('reading a plan from the URL', () => {
     expect(changed('bed', base.habitualWake)).toBe('time');
     expect(changed('caf', 'lots')).toBe('option');
     expect(changed('pre', 'three')).toBe('option');
+    expect(changed('rest', 'soon')).toBe('option');
+    expect(readInput(writeInput({ ...base, napAfterLandingHours: 0 })).napAfterLandingHours).toBe(0);
+    expect(readInput(writeInput(base).replace('&rest=3', '')).napAfterLandingHours).toBe(3);
     expect(changed('dep', '16 September')).toBe('flight');
     expect(changed('arr', '2026-09-15T13:35')).toBe('order');
     expect(changed('arr', '2026-09-20T13:35')).toBe('length');

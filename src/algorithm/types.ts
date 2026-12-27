@@ -40,6 +40,8 @@ export interface PlanInput {
   caffeine: CaffeineHabit;
   melatonin: boolean;
   lightBox: boolean;
+  // Hours from the final landing until a nap is possible, after immigration, bags and the way into town.
+  napAfterLandingHours: number;
 }
 
 export type EventKind = 'sleep' | 'nap' | 'light' | 'dark' | 'caffeine' | 'caffeineDose' | 'melatonin' | 'flight';
