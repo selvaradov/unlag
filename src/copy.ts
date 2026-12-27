@@ -375,6 +375,8 @@ export const CONNECTOR = {
   toolTitle: 'Make a jet lag plan',
   toolDescription: `Makes a jet lag plan for a one way journey and returns a link to it with the full schedule. It only calculates, and stores nothing.
 
+Use this when someone asks about jet lag, or how to handle sleep, light, caffeine or melatonin around a flight that crosses time zones. If they only mention such a trip, offer a plan rather than making one. It is not useful when the time difference is three hours or less, so do not suggest it then, but make the plan if they ask for one.
+
 Flights often come from the person's calendar or booking emails. Use the airport codes, and the local time printed for each airport. A calendar event can be stored in another time zone, so convert its start to the departure airport's local time and its end to the arrival airport's.
 Include every connecting flight, in order. An outbound and a return are separate journeys, so call this once for each. For the return, the usual sleep times are on the clock of the place they are leaving, normally the same times.
 Ask for their usual bedtime and wake time if you do not know them. Do not guess. Mention the other options only if they matter.

@@ -122,6 +122,7 @@ describe('the connector address', () => {
     const { result } = await call('tools/list');
     expect(result.tools).toHaveLength(1);
     expect(result.tools[0]).toMatchObject({ name: 'create_plan', annotations: { readOnlyHint: true } });
+    expect(result.tools[0].description).toContain('Use this when');
     expect(result.tools[0].inputSchema.required).toEqual(['flights', 'usual_bedtime', 'usual_wake']);
   });
 
