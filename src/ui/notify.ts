@@ -74,12 +74,19 @@ async function unsubscribe(): Promise<void> {
   await sub.unsubscribe();
 }
 
-// After an edit, a device that follows a plan keeps following the edited one.
-export async function syncSubscription(search: string): Promise<void> {
+// A device that gets notifications gets them for its current plan, so they move when that changes.
+async function moveSubscription(search: string): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) return;
   const followed = await followedPlan(sub);
   if (followed !== null && followed !== search) await save(sub, search);
+}
+
+// Moves run one after another, and the button waits for them before it says which plan is followed.
+let moves: Promise<void> = Promise.resolve();
+
+export function syncSubscription(search: string): void {
+  moves = moves.then(() => moveSubscription(search)).catch(() => undefined);
 }
 
 type State = 'off' | 'on' | 'other';
@@ -135,6 +142,7 @@ export function renderNotify(search: string): HTMLElement {
   let state: State = 'off';
   show('off');
   void (async () => {
+    await moves;
     const sub = await currentSubscription();
     const followed = sub ? await followedPlan(sub) : null;
     state = followed === null ? 'off' : followed === search ? 'on' : 'other';

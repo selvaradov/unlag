@@ -362,6 +362,15 @@ export const LINK = {
 };
 
 // Shown on the method page.
+export const REPLACE = {
+  title: 'Replace your current plan?',
+  trip: (route: string, day: string) => `${route}, ${day}`,
+  message: (current: string, next: string) => `You have ${current}. This link is ${next}.`,
+  sameTrip: (trip: string) => `This link is for the same trip, ${trip}, with different times or options.`,
+  replace: 'Replace it',
+  keep: 'Keep my plan',
+};
+
 export const CONNECTOR_NOTE = {
   title: 'Use it from Claude',
   text: "Claude can make a plan from the flights in your calendar or email. In Claude, open Customize, then Connectors, add a custom connector with the address below and choose no sign-in. Then ask for a jet lag plan for your trip. Unlag is sent the flights, your usual sleep and any options. It keeps them under the code that comes with the plan until the plan's days have ended, without your name.",

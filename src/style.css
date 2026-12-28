@@ -535,6 +535,18 @@ html:has(dialog.sheet[open]) {
   overflow: hidden;
 }
 
+.replace-plan h2 {
+  margin: 4px 0 8px;
+  font-size: 1.05rem;
+}
+
+.replace-plan .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .sheet-head {
   display: flex;
   justify-content: space-between;

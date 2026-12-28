@@ -1,10 +1,10 @@
 // Formatting helpers shared by the header, timeline, text list and calendar export.
 import { DateTime } from 'luxon';
 import { zoneOnJourney } from '../algorithm/journey.ts';
-import type { Plan, PlanEvent } from '../algorithm/types.ts';
+import type { Plan, PlanEvent, PlanInput } from '../algorithm/types.ts';
 import { DAYLIGHT_HOURS } from '../config.ts';
 import { localHour } from '../algorithm/time.ts';
-import { FEED, eventInstruction, eventTitle, zoneCity, type EventContext } from '../copy.ts';
+import { FEED, SUMMARY, eventInstruction, eventTitle, zoneCity, type EventContext } from '../copy.ts';
 import { airportsNow, findAirport } from '../data/airports.ts';
 
 export function zoneAt(plan: Plan, t: number): string {
@@ -44,6 +44,14 @@ export function zoneAbbr(plan: Plan, t: number, zone?: string): string {
     if (!/^GMT[+-]/.test(name)) return name;
   }
   return d.toFormat('ZZZZ');
+}
+
+// Route title from airport cities when the list is loaded, else from the zones.
+export function routeName(input: PlanInput): string {
+  const list = airportsNow();
+  const a = list && input.homeAirport ? findAirport(list, input.homeAirport) : undefined;
+  const b = list && input.destAirport ? findAirport(list, input.destAirport) : undefined;
+  return a && b ? SUMMARY.route(a.city, b.city) : SUMMARY.route(zoneCity(input.homeZone), zoneCity(input.destZone));
 }
 
 export function dayLabel(plan: Plan, t: number, zone?: string): string {

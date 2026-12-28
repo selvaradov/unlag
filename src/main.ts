@@ -24,13 +24,16 @@ import { ICONS } from './ui/icons.ts';
 import {
   defaultInput,
   hasPlanInUrl,
+  isExample,
   linkProblem,
   looksLikePlan,
+  planToReplace,
   readInput,
   rememberPlan,
   rememberedPlan,
   writeInput,
 } from './ui/state.ts';
+import { askToReplace } from './ui/replacePlan.ts';
 import { renderWalkthrough } from './ui/walkthrough.ts';
 import { loadAirports } from './data/airports.ts';
 import { syncSubscription } from './ui/notify.ts';
@@ -60,7 +63,12 @@ if (!looksLikePlan(location.search)) {
 }
 let input: PlanInput = readInput(location.search);
 let plan: Plan = generatePlan(input);
-if (hasPlanInUrl(location.search)) rememberPlan(writeInput(input));
+// A link to a different plan waits for an answer before it replaces the remembered one.
+let replaces: string | null = null;
+if (hasPlanInUrl(location.search)) {
+  replaces = planToReplace(location.search);
+  if (!replaces) makeCurrent();
+}
 let selected: FeedItem | null = null;
 let editing = false;
 // Inputs as they were when editing began, restored by Cancel.
@@ -353,8 +361,7 @@ function tripCard(): HTMLElement {
     onDone: () => {
       editing = false;
       editSnapshot = null;
-      // A device already following this plan keeps following the edited version.
-      void syncSubscription(writeInput(input)).catch(() => undefined);
+      makeCurrent();
       rerenderKeepingSheet('trip-sheet');
     },
     onChange: (next) => {
@@ -362,6 +369,14 @@ function tripCard(): HTMLElement {
       rerenderKeepingSheet('trip-sheet');
     },
   });
+}
+
+// The plan on screen becomes the one this device remembers and gets notifications for.
+function makeCurrent(): void {
+  const search = writeInput(input);
+  if (isExample(search)) return;
+  rememberPlan(search);
+  syncSubscription(search);
 }
 
 // Edits replace the current history entry; a new plan from the walkthrough adds one.
@@ -651,6 +666,7 @@ function renderWalkthroughPage(): void {
       linkProblem: (looksLikePlan(location.search) && linkProblem(location.search)) || undefined,
       onFinish: (next) => {
         applyInput(next, 'push');
+        makeCurrent();
         render();
         scrollToNow(false);
       },
@@ -661,6 +677,7 @@ function renderWalkthroughPage(): void {
       },
       onCode: (search) => {
         applyInput(readInput(search), 'push');
+        makeCurrent();
         render();
         scrollToNow(false);
       },
@@ -675,10 +692,23 @@ loadAirports()
     if (hasPlanInUrl(location.search)) {
       render();
       scrollToNow(false);
+      if (replaces) void confirmReplace(replaces);
     } else {
       renderWalkthroughPage();
     }
   });
+
+// Keeping the current plan puts it back in the address, so the link is not left behind in the history.
+async function confirmReplace(current: string): Promise<void> {
+  if (await askToReplace(readInput(current), input)) {
+    makeCurrent();
+    render();
+    return;
+  }
+  applyInput(readInput(current));
+  render();
+  scrollToNow(false);
+}
 
 window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && selected) clearSelection();
@@ -691,7 +721,7 @@ window.addEventListener('popstate', () => {
   if (hasPlanInUrl(location.search)) {
     input = readInput(location.search);
     plan = generatePlan(input);
-    rememberPlan(writeInput(input));
+    makeCurrent();
     render();
     scrollToNow(false);
   } else {

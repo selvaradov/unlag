@@ -157,14 +157,15 @@ regenerates each stored plan and pushes what starts since its last delivery:
 windows at their start, doses, and a warning half an hour before the caffeine
 cutoff. Failed deliveries are
 retried next run within an hour; gone subscriptions and plans over a week old
-are removed. A device following a different plan is offered a switch, and
-finishing an edit updates the stored plan. VAPID keys live in
+are removed. Notifications follow the device's current plan, so they
+move when it is edited or replaced. VAPID keys live in
 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`. The service
 worker in `src/sw.ts` shows the notification, opens the plan on tap, reloads
 the page when a new build takes over, and caches the app for offline use. On
 iPhone and iPad the site must be added to the home screen first. The installed
 app relaunches at the bare address, so the device remembers the plan last shown
-and reopens on it until its days have ended. A plan also travels
+and reopens on it until its days have ended. A link to a different plan asks
+before replacing it; the example is never remembered. A plan also travels
 between devices by a six character code: `netlify/functions/plan-code.mts`
 stores the query string in a blob store under a code worked out from it and
 looks it up from the walkthrough, and the push tick removes codes once the

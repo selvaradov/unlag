@@ -175,7 +175,9 @@ export function planStillRunning(search: string, now = Date.now()): boolean {
   return generatePlan(readInput(search)).planEnd >= now;
 }
 
+// The example is never remembered, so looking at it cannot replace a real plan.
 export function rememberPlan(search: string): void {
+  if (isExample(search)) return;
   try {
     localStorage.setItem(LAST_PLAN_KEY, search);
   } catch {
@@ -191,6 +193,21 @@ export function rememberedPlan(): string | null {
   } catch {
     return null;
   }
+}
+
+// The remembered plan, when opening this link would replace it with a different one.
+export function planToReplace(search: string): string | null {
+  const remembered = rememberedPlan();
+  if (!remembered || isExample(search)) return null;
+  return samePlan(remembered, search) ? null : remembered;
+}
+
+function samePlan(a: string, b: string): boolean {
+  return writeInput(readInput(a)) === writeInput(readInput(b));
+}
+
+export function isExample(search: string): boolean {
+  return hasPlanInUrl(search) && samePlan(search, writeInput(defaultInput()));
 }
 
 // A typed code with spaces, dashes and case forgiven, or null when it cannot be a code.

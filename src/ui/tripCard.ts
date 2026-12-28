@@ -1,11 +1,10 @@
 // The trip at a glance with the calendar and link actions and the method behind the plan.
 // While editing, the form takes the card's place with Cancel and Done beneath it.
 import type { Plan, PlanInput } from '../algorithm/types.ts';
-import { CODE, COPY_LINK, CREDIT, DOWNLOAD_ICS, FOOTER, HEADER, LINK_COPIED, SUMMARY, zoneCity } from '../copy.ts';
-import { airportsNow, findAirport } from '../data/airports.ts';
+import { CODE, COPY_LINK, CREDIT, DOWNLOAD_ICS, FOOTER, HEADER, LINK_COPIED, SUMMARY } from '../copy.ts';
 import { renderForm } from './form.ts';
 import { renderNotify } from './notify.ts';
-import { clock, dayLabel, duration, placeName, shortDay, zoneAbbr } from './format.ts';
+import { clock, dayLabel, duration, placeName, routeName, shortDay, zoneAbbr } from './format.ts';
 import { ICONS } from './icons.ts';
 import { toICS } from './ics.ts';
 import { PlanCodeError, createCode, issuedCode } from './planCode.ts';
@@ -88,15 +87,6 @@ export interface TripCardOptions {
   onChange: (next: PlanInput) => void;
 }
 
-// Route title from airport cities when the list is loaded, else from the zones.
-export function routeTitle(input: PlanInput, el: HTMLElement): void {
-  const list = airportsNow();
-  const a = list && input.homeAirport ? findAirport(list, input.homeAirport) : undefined;
-  const b = list && input.destAirport ? findAirport(list, input.destAirport) : undefined;
-  el.textContent =
-    a && b ? SUMMARY.route(a.city, b.city) : SUMMARY.route(zoneCity(input.homeZone), zoneCity(input.destZone));
-}
-
 // A short lede and a link to the page that explains the method.
 export function renderHowLede(): HTMLElement {
   const wrap = document.createElement('div');
@@ -126,7 +116,7 @@ export function renderTripCard(plan: Plan, input: PlanInput, opts: TripCardOptio
   }
 
   const route = document.createElement('h2');
-  routeTitle(input, route);
+  route.textContent = routeName(input);
   card.appendChild(route);
   if (input.homeAirport && input.destAirport) {
     const codes = document.createElement('p');
