@@ -1,5 +1,5 @@
-// The create_plan tool of the connector for Claude: flights by airport code in, a checked link and the
-// whole schedule out. It only calculates, so nothing is stored or sent on.
+// The create_plan tool of the connector for Claude: flights by airport code in, a checked link, a code
+// and the whole schedule out. The plan is stored under its code and nothing else is kept.
 import { McpServer } from '@modelcontextprotocol/server';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
@@ -10,7 +10,8 @@ import { LIMITS, isClock, isLocal, planProblem } from '../../src/algorithm/valid
 import { APP_NAME, CONNECTOR } from '../../src/copy.ts';
 import { type Airport, findAirport, loadAirports } from '../../src/data/airports.ts';
 import { clock, dayLabel, duration, instruction, isPoint, titleFor, zoneAbbr, zoneAt } from '../../src/ui/format.ts';
-import { defaultInput, writeInput } from '../../src/ui/state.ts';
+import { defaultInput, formatCode, writeInput } from '../../src/ui/state.ts';
+import { type CodeStore, issueCode } from './codes.ts';
 import { CONNECTOR_ICON } from './icon.ts';
 
 const FIELDS = CONNECTOR.fields;
@@ -51,6 +52,7 @@ export type Trip = z.infer<typeof tripSchema>;
 
 const planSchema = z.object({
   link: z.string(),
+  code: z.string().nullable(),
   shift_hours: z.number(),
   direction: z.enum(['later', 'earlier']),
   adapted_by: z.string().nullable(),
@@ -138,10 +140,11 @@ function describeJourney(plan: Plan): string[] {
   });
 }
 
-export function planResult(plan: Plan, origin: string): PlanResult {
+export function planResult(plan: Plan, origin: string, code: string | null): PlanResult {
   const iso = (t: number, zone: string) => DateTime.fromMillis(t, { zone }).toISO({ suppressMilliseconds: true })!;
   return {
     link: `${origin}/${writeInput(plan.input)}`,
+    code: code && formatCode(code),
     shift_hours: plan.totalShiftHours,
     direction: plan.direction === 'delay' ? 'later' : 'earlier',
     adapted_by: plan.adaptedAt === null ? null : iso(plan.adaptedAt, zoneAt(plan, plan.adaptedAt)).slice(0, 10),
@@ -185,10 +188,20 @@ export function planText(plan: Plan, result: PlanResult): string {
   return lines.join('\n');
 }
 
-export async function createPlan(trip: Trip, origin: string, now = Date.now()) {
+// The link works without a code, so a store that cannot be reached does not cost anyone the plan.
+async function codeOrNull(search: string, store?: CodeStore): Promise<string | null> {
+  try {
+    return await issueCode(search, store);
+  } catch (err) {
+    console.error('no code stored', err instanceof Error ? err.name : 'unknown');
+    return null;
+  }
+}
+
+export async function createPlan(trip: Trip, origin: string, now = Date.now(), store?: CodeStore) {
   const plan = generatePlan(tripInput(trip, await loadAirports()));
   if (plan.planEnd < now) throw new TripError(CONNECTOR.errors.past);
-  const result = planResult(plan, origin);
+  const result = planResult(plan, origin, await codeOrNull(writeInput(plan.input), store));
   return { result, text: planText(plan, result) };
 }
 
@@ -204,7 +217,7 @@ export function connectorServer(origin: string): McpServer {
       description: CONNECTOR.toolDescription,
       inputSchema: tripSchema,
       outputSchema: planSchema,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (trip) => {
       try {

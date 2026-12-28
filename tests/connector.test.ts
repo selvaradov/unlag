@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import mcp from '../netlify/functions/mcp.mts';
+import { type CodeStore, codeFor } from '../netlify/lib/codes.ts';
 import { type Trip, createPlan, tripInput } from '../netlify/lib/connector.ts';
 import { generatePlan } from '../src/algorithm/generate.ts';
 import { CONNECTOR_LIMITS } from '../src/config.ts';
 import { loadAirports } from '../src/data/airports.ts';
-import { linkProblem, readInput } from '../src/ui/state.ts';
+import { linkProblem, normaliseCode, readInput, writeInput } from '../src/ui/state.ts';
 import { oaxaca } from './journeys.ts';
 
 const SITE = 'https://unlag.test';
@@ -18,6 +19,19 @@ const outbound: Trip = {
   usual_wake: '07:00',
 };
 const direct: Trip = { ...outbound, flights: [outbound.flights[0]] };
+// Keeps codes in memory, as the blob store would.
+function memoryStore(taken: Record<string, unknown> = {}) {
+  const kept = new Map(Object.entries(taken));
+  const store = {
+    get: async (key: string) => kept.get(key) ?? null,
+    setJSON: async (key: string, value: unknown) => {
+      if (kept.has(key)) return { modified: false };
+      kept.set(key, value);
+      return { modified: true };
+    },
+  } as unknown as CodeStore;
+  return { kept, store };
+}
 const airports = await loadAirports();
 
 describe('a trip from Claude', () => {
@@ -27,7 +41,7 @@ describe('a trip from Claude', () => {
   });
 
   it('comes back as a link that opens the same plan', async () => {
-    const { result } = await createPlan(outbound, SITE, BEFORE_TRIP);
+    const { result } = await createPlan(outbound, SITE, BEFORE_TRIP, memoryStore().store);
     const { origin, search } = new URL(result.link);
     expect(origin).toBe(SITE);
     expect(linkProblem(search)).toBeNull();
@@ -36,7 +50,7 @@ describe('a trip from Claude', () => {
   });
 
   it('comes back with the journey and schedule in local time', async () => {
-    const { result, text } = await createPlan(outbound, SITE, BEFORE_TRIP);
+    const { result, text } = await createPlan(outbound, SITE, BEFORE_TRIP, memoryStore().store);
     expect(result).toMatchObject({ shift_hours: 6, direction: 'later' });
     expect(result.journey).toEqual([
       'LHR to MEX, leaves Sunday 3 January 22:30, lands Monday 4 January 04:35, both local. 12 h 5 min in the air.',
@@ -57,6 +71,34 @@ describe('a trip from Claude', () => {
     ).toBe('2027-01-04T08:00:00-06:00');
   });
 
+  it('comes back with a code that opens it, the same one each time', async () => {
+    const { kept, store } = memoryStore();
+    const { result, text } = await createPlan(outbound, SITE, BEFORE_TRIP, store);
+    const code = normaliseCode(result.code!)!;
+    expect(text).toContain(`Code: ${result.code}`);
+    expect(kept.get(code)).toMatchObject({ search: new URL(result.link).search });
+    expect((await createPlan(outbound, SITE, BEFORE_TRIP, store)).result.code).toBe(result.code);
+    expect(kept.size).toBe(1);
+  });
+
+  it('takes another code when a different plan has the first', async () => {
+    const search = writeInput(oaxaca);
+    const { kept, store } = memoryStore({ [codeFor(search)]: { search: '?other', createdAt: 0 } });
+    const { result } = await createPlan(outbound, SITE, BEFORE_TRIP, store);
+    expect(normaliseCode(result.code!)).toBe(codeFor(search, 1));
+    expect(kept.get(codeFor(search))).toMatchObject({ search: '?other' });
+  });
+
+  it('still comes back when the code cannot be stored', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const broken = { setJSON: () => Promise.reject(new Error('down')) } as unknown as CodeStore;
+    const { result, text } = await createPlan(outbound, SITE, BEFORE_TRIP, broken);
+    expect(result.code).toBeNull();
+    expect(result.link).toContain(SITE);
+    expect(text).not.toContain('Code:');
+    log.mockRestore();
+  });
+
   it('passes the options on', () => {
     const input = tripInput(
       { ...direct, caffeine: 'off', melatonin: false, days_before: 0, hours_from_landing_to_rest: 0 },
@@ -68,7 +110,9 @@ describe('a trip from Claude', () => {
   it('is refused with the flight and the reason', async () => {
     const [first, second] = outbound.flights;
     const refused = (flights: Trip['flights'], message: string, extra: Partial<Trip> = {}) =>
-      expect(createPlan({ ...outbound, flights, ...extra }, SITE, BEFORE_TRIP)).rejects.toThrow(message);
+      expect(createPlan({ ...outbound, flights, ...extra }, SITE, BEFORE_TRIP, memoryStore().store)).rejects.toThrow(
+        message,
+      );
     await refused([first, { ...second, to: 'Oaxaca' }], 'Flight 2: Oaxaca is not a known airport code');
     await refused(
       [first, { ...second, from: 'JFK' }],
@@ -118,10 +162,13 @@ describe('the connector address', () => {
     expect(result.instructions).toContain('create_plan');
   });
 
-  it('lists one tool that only reads', async () => {
+  it('lists one tool that is safe to repeat', async () => {
     const { result } = await call('tools/list');
     expect(result.tools).toHaveLength(1);
-    expect(result.tools[0]).toMatchObject({ name: 'create_plan', annotations: { readOnlyHint: true } });
+    expect(result.tools[0]).toMatchObject({
+      name: 'create_plan',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    });
     expect(result.tools[0].description).toContain('Use this when');
     expect(result.tools[0].inputSchema.required).toEqual(['flights', 'usual_bedtime', 'usual_wake']);
   });

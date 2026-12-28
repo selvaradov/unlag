@@ -131,11 +131,12 @@ netlify env:set AEROAPI_KEY <key>
 `netlify/functions/mcp.mts` serves an MCP server (the protocol Claude uses to
 call tools) at `/mcp`, so Claude can read a trip from someone's calendar and
 make the plan. Its one tool, `create_plan` in `netlify/lib/connector.ts`, takes
-flights by airport code and local time with the usual sleep, and returns the link
-and the schedule. Zones come from the airport list. A bad trip gets an error that
-names the flight. There is no sign-in, nothing is stored and flight lookups are
-not used. Netlify limits it to 120 requests a minute per address, which many
-people share because Claude calls from Anthropic's servers.
+flights by airport code and local time with the usual sleep, and returns the link,
+a code and the schedule. Zones come from the airport list. A bad trip gets an
+error that names the flight. There is no sign-in and flight lookups are not
+used. The plan is stored under its code, and if that fails the link still comes
+back. Netlify limits it to 120 requests a minute per address, which many people
+share because Claude calls from Anthropic's servers.
 
 In Claude, open Customize, then Connectors, and add a custom connector with the
 address `https://unlag.selvaradov.net/mcp` and no sign-in. To try it locally:
@@ -163,11 +164,11 @@ worker in `src/sw.ts` shows the notification, opens the plan on tap, reloads
 the page when a new build takes over, and caches the app for offline use. On
 iPhone and iPad the site must be added to the home screen first. The installed
 app relaunches at the bare address, so the device remembers the plan last shown
-and reopens on it until its days have ended. A plan also travels between devices
-by a six character code: `netlify/functions/plan-code.mts` stores the query
-string under a fresh code in a blob store and looks it up from the walkthrough,
-and the push tick removes codes once the plan's days have ended. The calendar
-file remains the no server alternative.
+and reopens on it until its days have ended. A plan also travels
+between devices by a six character code: `netlify/functions/plan-code.mts`
+stores the query string in a blob store under a code worked out from it and
+looks it up from the walkthrough, and the push tick removes codes once the
+plan's days have ended. The calendar file remains the no server alternative.
 
 ## Data
 

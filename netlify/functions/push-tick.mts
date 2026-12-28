@@ -9,7 +9,7 @@ import { generatePlan } from '../../src/algorithm/generate.ts';
 import { planProblem } from '../../src/algorithm/validate.ts';
 import { dueMessages } from '../../src/push/due.ts';
 import { hasPlanInUrl, planStillRunning, readInput } from '../../src/ui/state.ts';
-import { CODE_STORE, type StoredCode } from './plan-code.mts';
+import { type StoredCode, codeStore } from '../lib/codes.ts';
 import type { StoredSubscription } from './push-subscribe.mts';
 
 const KEEP_AFTER_PLAN_MS = 7 * 24 * 3_600_000;
@@ -17,7 +17,7 @@ const KEEP_AFTER_PLAN_MS = 7 * 24 * 3_600_000;
 const MAX_REPLAY_MS = 3_600_000;
 
 async function sweepCodes(now: number): Promise<number> {
-  const store = getStore(CODE_STORE);
+  const store = codeStore();
   const { blobs } = await store.list();
   let removed = 0;
   for (const { key } of blobs) {

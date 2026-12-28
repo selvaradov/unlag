@@ -364,7 +364,7 @@ export const LINK = {
 // Shown on the method page.
 export const CONNECTOR_NOTE = {
   title: 'Use it from Claude',
-  text: 'Claude can make a plan from the flights in your calendar or email. In Claude, open Customize, then Connectors, add a custom connector with the address below and choose no sign-in. Then ask for a jet lag plan for your trip. Unlag is sent the flights, your usual sleep and any options, and keeps none of it.',
+  text: "Claude can make a plan from the flights in your calendar or email. In Claude, open Customize, then Connectors, add a custom connector with the address below and choose no sign-in. Then ask for a jet lag plan for your trip. Unlag is sent the flights, your usual sleep and any options. It keeps them under the code that comes with the plan until the plan's days have ended, without your name.",
   path: '/mcp',
 };
 
@@ -373,7 +373,7 @@ export const CONNECTOR = {
   instructions:
     'Unlag makes jet lag plans, saying when to sleep, nap, get or avoid bright light, and have caffeine or melatonin around a flight. Use create_plan when someone has a trip across time zones.',
   toolTitle: 'Make a jet lag plan',
-  toolDescription: `Makes a jet lag plan for a one way journey and returns a link to it with the full schedule. It only calculates, and stores nothing.
+  toolDescription: `Makes a jet lag plan for a one way journey and returns a link to it, a code and the full schedule. The plan is stored under its code until its days have ended, so that the code can open it. Nothing else is kept.
 
 Use this when someone asks about jet lag, or how to handle sleep, light, caffeine or melatonin around a flight that crosses time zones. If they only mention such a trip, offer a plan rather than making one. It is not useful when the time difference is three hours or less, so do not suggest it then, but make the plan if they ask for one.
 
@@ -381,7 +381,7 @@ Flights often come from the person's calendar or booking emails. Use the airport
 Include every connecting flight, in order. An outbound and a return are separate journeys, so call this once for each. For the return, the usual sleep times are on the clock of the place they are leaving, normally the same times.
 Ask for their usual bedtime and wake time if you do not know them. Do not guess. Mention the other options only if they matter.
 Check the journey in the result, with the length of each flight and layover, against what you were given.
-In your reply give the link and the few instructions that matter most, not the whole schedule. Only add the schedule to a calendar if they ask.`,
+In your reply give the link, the code if there is one, and the few instructions that matter most, not the whole schedule. The code opens the plan in the Unlag app or on another device. It is typed on the first page, which New trip leads to when a plan is already open. Only add the schedule to a calendar if they ask.`,
   fields: {
     flights: 'The flights of a one way journey in order, each leaving from where the last one landed.',
     from: 'Departure airport, three letter IATA code such as LHR.',
@@ -420,13 +420,20 @@ In your reply give the link and the few instructions that matter most, not the w
     `${from} to ${to}, leaves ${depart}, lands ${arrive}, both local. ${length} in the air.`,
   layover: (airport: string, length: string) => `${length} layover at ${airport}.`,
   journey: 'Journey as understood',
-  summary: (plan: { link: string; shift_hours: number; direction: string; adapted_by: string | null }) => {
+  summary: (plan: {
+    link: string;
+    code: string | null;
+    shift_hours: number;
+    direction: string;
+    adapted_by: string | null;
+  }) => {
     const shift = plan.shift_hours
       ? `The body clock moves ${plan.shift_hours} h ${plan.direction}. ${
           plan.adapted_by ? `Predicted adapted by ${plan.adapted_by}.` : 'Not fully adapted in the days covered.'
         }`
       : 'The clocks are the same at both ends, so there is no jet lag to plan for.';
-    return `Plan: ${plan.link}\n${shift} Times are local to where the traveller is.`;
+    const code = plan.code ? `Code: ${plan.code}\n` : '';
+    return `Plan: ${plan.link}\n${code}${shift} Times are local to where the traveller is.`;
   },
 };
 
